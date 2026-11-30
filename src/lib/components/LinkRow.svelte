@@ -189,6 +189,9 @@
 					onerror={() => (broken = true)}
 				/>
 				{#if duration}<span class="length">{clock(duration)}</span>{/if}
+				{#if resume && duration}
+					<span class="progress" style:width="{Math.min(100, (resume / duration) * 100)}%"></span>
+				{/if}
 			</span>
 		{/if}
 	</a>
@@ -252,6 +255,14 @@
 		position: relative;
 		flex-shrink: 0;
 		display: flex;
+	}
+	/* How far into a started video, along the thumbnail's foot. */
+	.progress {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		height: 3px;
+		background: #e00;
 	}
 	/* In the corner, as on YouTube. */
 	.length {

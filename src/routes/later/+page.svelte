@@ -6,9 +6,20 @@
 	import LinkRow from '#lib/components/LinkRow.svelte';
 	import OrderPicker from '#lib/components/OrderPicker.svelte';
 	import UndoBar from '#lib/components/UndoBar.svelte';
+	import { youtubeId } from '#lib/kind.ts';
+	import type { Saved } from '#lib/server/db/schema.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	// Videos started and not finished go first, last watched at the top. Split by the
+	// positions loaded with the page, so a row doesn't jump (and its player restart) mid-play.
+	const rank = $derived(new Map(data.started.map((id, i) => [id, i])));
+	const rankOf = (link: Saved) => rank.get(youtubeId(link.url) ?? '');
+	const watching = $derived(
+		data.links.filter((l) => rankOf(l) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!)
+	);
+	const rest = $derived(data.links.filter((l) => rankOf(l) === undefined));
 
 	const what = $derived(
 		data.kind === 'video' ? 'videos' : data.kind === 'article' ? 'articles' : 'links'
@@ -46,9 +57,9 @@
 
 	<KindFilter kind={data.kind} />
 
-	{#if data.links.length}
+	{#snippet rows(links: Saved[])}
 		<ul class="list">
-			{#each data.links as link (link.id)}
+			{#each links as link (link.id)}
 				<LinkRow
 					url={link.url}
 					title={link.title}
@@ -64,6 +75,21 @@
 				/>
 			{/each}
 		</ul>
+	{/snippet}
+
+	{#if watching.length}
+		<section aria-labelledby="watching">
+			<h2 id="watching">Continue watching</h2>
+			{@render rows(watching)}
+		</section>
+		{#if rest.length}
+			<section aria-labelledby="not-started">
+				<h2 id="not-started">Not started</h2>
+				{@render rows(rest)}
+			</section>
+		{/if}
+	{:else if rest.length}
+		{@render rows(rest)}
 	{:else}
 		<p class="empty muted">
 			Nothing to read. Share a link to Stash from any app, or save one from Feeds.
@@ -105,6 +131,14 @@
 		border: 1.5px solid var(--field);
 		background: var(--bg);
 		font-size: 16px;
+	}
+	h2 {
+		margin: 0 0 4px;
+		font-size: 13px;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--muted);
 	}
 	.empty {
 		text-align: center;
