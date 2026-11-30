@@ -21,6 +21,16 @@
 	);
 	const rest = $derived(data.links.filter((l) => rankOf(l) === undefined));
 
+	// Time to watch, in total, from the lengths YouTube gave when they were saved.
+	const videoSeconds = $derived(data.links.reduce((sum, l) => sum + (l.duration ?? 0), 0));
+	const videoTime = $derived(
+		videoSeconds >= 3600
+			? `${Math.round(videoSeconds / 3600)}h`
+			: videoSeconds >= 60
+				? `${Math.round(videoSeconds / 60)}m`
+				: null
+	);
+
 	const what = $derived(
 		data.kind === 'video' ? 'videos' : data.kind === 'article' ? 'articles' : 'links'
 	);
@@ -34,7 +44,10 @@
 	<header>
 		<h1>Later</h1>
 		<div class="end">
-			<p class="muted">{data.links.length} {data.links.length === 1 ? what.slice(0, -1) : what}</p>
+			<p class="muted count">
+				<span>{data.links.length} {data.links.length === 1 ? what.slice(0, -1) : what}</span>
+				{#if videoTime}<span>{videoTime} to watch</span>{/if}
+			</p>
 			<OrderPicker list="later" order={data.order} />
 		</div>
 	</header>
@@ -118,6 +131,13 @@
 		display: flex;
 		align-items: baseline;
 		gap: 12px;
+	}
+	.count {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		line-height: 1.25;
+		white-space: nowrap;
 	}
 	.add {
 		display: flex;
