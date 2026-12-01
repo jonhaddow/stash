@@ -3,12 +3,16 @@
 	import { page } from '$app/state';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import type { Order } from '#lib/kind.ts';
+	import type { LaterOrder } from '#lib/kind.ts';
 
-	// Newest or oldest first, remembered per list in a cookie the page's load reads.
-	let { list, order }: { list: 'later' | 'feeds'; order: Order } = $props();
+	// Newest or oldest first (Later also by length), remembered per list in a cookie the
+	// page's load reads.
+	let { list, order }: { list: 'later' | 'feeds'; order: LaterOrder } = $props();
 
-	const labels: Record<Order, string> = { newest: 'Newest first', oldest: 'Oldest first' };
+	const dates = { newest: 'Newest first', oldest: 'Oldest first' };
+	const labels: Partial<Record<LaterOrder, string>> = $derived(
+		list === 'later' ? { ...dates, shortest: 'Shortest first', longest: 'Longest first' } : dates
+	);
 
 	function choose(value: string) {
 		// bits-ui reports the starting value too: only a change needs a reload.

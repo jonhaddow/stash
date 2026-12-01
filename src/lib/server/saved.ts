@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { kindOf, youtubeId, type Kind, type Order } from '../kind.ts';
+import { kindOf, youtubeId, type Kind, type LaterOrder } from '../kind.ts';
 import { saved } from './db/schema.ts';
 import type { DB } from './db/index.ts';
 import { get, readText, workersFetch, type Fetch } from './http.ts';
@@ -153,14 +153,14 @@ export async function saveLink(
 	return row;
 }
 
-/** Later (or the archive), newest first unless `order` is 'oldest'. */
+/** Later (or the archive), newest first unless `order` says oldest, or by length (Later only). */
 export function listSaved(
 	db: DB,
 	{
 		kind,
 		archived = false,
 		order = 'newest'
-	}: { kind?: Kind | null; archived?: boolean; order?: Order }
+	}: { kind?: Kind | null; archived?: boolean; order?: LaterOrder }
 ) {
 	const by = order === 'oldest' ? asc : desc;
 	return db
@@ -172,7 +172,18 @@ export function listSaved(
 				kind ? eq(saved.kind, kind) : undefined
 			)
 		)
-		.orderBy(archived ? by(saved.archivedAt) : by(saved.addedAt))
+		.orderBy(
+			...(archived
+				? [by(saved.archivedAt)]
+				: order === 'shortest' || order === 'longest'
+					? [
+							// No length (articles, and videos saved before it could be had) last.
+							sql`${saved.duration} is null`,
+							order === 'shortest' ? asc(saved.duration) : desc(saved.duration),
+							desc(saved.addedAt)
+						]
+					: [by(saved.addedAt)])
+		)
 		.limit(archived ? 200 : 500);
 }
 

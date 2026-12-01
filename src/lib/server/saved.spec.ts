@@ -161,4 +161,18 @@ describe('saveLink', () => {
 		);
 		expect((await listSaved(db, {})).map((s) => s.title)).toEqual(['A', 'B']);
 	});
+
+	it('lists by length, links without one last', async () => {
+		const at = (day: number) => `2026-10-0${day}T00:00:00.000Z`;
+		await db.insert(saved).values([
+			{ url: 'https://a.example/', title: 'Article', kind: 'article', addedAt: at(4) },
+			{ url: 'https://y.example/1', title: 'Long', kind: 'video', duration: 3600, addedAt: at(1) },
+			{ url: 'https://y.example/2', title: 'Short', kind: 'video', duration: 60, addedAt: at(2) },
+			{ url: 'https://y.example/3', title: 'Unknown', kind: 'video', addedAt: at(3) }
+		]);
+		const titles = async (order: 'shortest' | 'longest') =>
+			(await listSaved(db, { order })).map((s) => s.title);
+		expect(await titles('shortest')).toEqual(['Short', 'Long', 'Article', 'Unknown']);
+		expect(await titles('longest')).toEqual(['Long', 'Short', 'Article', 'Unknown']);
+	});
 });
