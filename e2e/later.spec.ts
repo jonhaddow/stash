@@ -68,6 +68,12 @@ test('a video resumes where it was left', async ({ page }) => {
 
 	await open(page, '/later');
 	await expect(row).toContainText('1:05 in');
+	// Started, so it's at the top under Continue watching, the rest below.
+	const watching = page.getByRole('region', { name: 'Continue watching' });
+	await expect(watching.getByRole('listitem')).toHaveText([/How to make bread/]);
+	await expect(page.getByRole('region', { name: 'Not started' }).getByRole('listitem')).toHaveCount(
+		2
+	);
 	await row.getByRole('link').click();
 	await expect(player.locator('iframe')).toHaveAttribute('src', /&start=65$/);
 	await player.getByRole('button', { name: 'Close' }).click();
