@@ -93,6 +93,15 @@ test('oldest first, remembered on the next visit', async ({ page }) => {
 	await expect(page.getByRole('button', { name: /^Order/ })).toHaveText(/Oldest first/);
 });
 
+test('shortest first puts videos by length first', async ({ page }) => {
+	await open(page, '/later');
+	const titles = page.getByRole('listitem').locator('a').first();
+	await page.getByRole('button', { name: /^Order/ }).click();
+	await page.getByRole('menuitemradio', { name: 'Shortest first' }).click();
+	await expect(titles).toHaveText(/How to make bread/);
+	await expect(page.getByRole('button', { name: /^Order/ })).toHaveText(/Shortest first/);
+});
+
 test('the Shortcut saves to Later with a key from Settings', async ({ page, request }) => {
 	await open(page, '/settings');
 	await page.getByRole('button', { name: /Make a (new )?key/ }).click();

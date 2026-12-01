@@ -42,6 +42,12 @@ export type Order = 'newest' | 'oldest';
 
 export const orderOf = (raw: string | undefined): Order => (raw === 'oldest' ? 'oldest' : 'newest');
 
+/** Later can also go by a video's length; links without one go last. */
+export type LaterOrder = Order | 'shortest' | 'longest';
+
+export const laterOrderOf = (raw: string | undefined): LaterOrder =>
+	raw === 'shortest' || raw === 'longest' ? raw : orderOf(raw);
+
 /** `?kind=` from a URL's query, if it's one we know. */
 export const kindParam = (params: URLSearchParams): Kind | null => {
 	const k = params.get('kind');
