@@ -7,8 +7,9 @@
 		onNavigate,
 		snapshot
 	} from '$app/navigation';
-	import { page, updated } from '$app/state';
+	import { navigating, page, updated } from '$app/state';
 	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { setUnreadChange } from '#lib/unread.ts';
 	// Served with the app (not Google Fonts): no extra connections before text shows.
 	import '@fontsource-variable/manrope';
@@ -21,7 +22,8 @@
 	let unread = $derived(data.unread);
 	setUnreadChange((by) => (unread = Math.max(0, unread + by)));
 
-	const path = $derived(page.url.pathname);
+	// The tab being opened lights up on the tap, not when its page has loaded.
+	const path = $derived((navigating.to?.url ?? page.url).pathname);
 	const tabs = $derived([
 		{ href: '/', label: 'Feeds', icon: 'feeds', active: path === '/' },
 		{ href: '/later', label: 'Later', icon: 'later', active: path === '/later' },
@@ -33,17 +35,34 @@
 		}
 	]);
 
+	// Opening another tab (not a page within one): if its data takes over 100ms, its skeleton shows meanwhile.
+	let loading = $state<string>();
+	$effect(() => {
+		const to = navigating.to?.url.pathname;
+		const tab = tabs.find((t) => t.href === to);
+		if (!tab || to === page.url.pathname) return;
+		const timer = setTimeout(() => (loading = tab.label), 100);
+		return () => {
+			clearTimeout(timer);
+			loading = undefined;
+		};
+	});
+
 	// The pages scroll in here, not the window, so SvelteKit's own scroll handling
 	// doesn't reach them: back and forward return to where the page was left, and
 	// going somewhere new (or tapping a tab again) starts at the top. It also takes
 	// the focus SvelteKit gives the body, so the keys (Space, arrows) scroll it.
 	let scroller = $state<HTMLElement>();
+	let leftAt: number | undefined;
+	beforeNavigate(() => (leftAt = scroller?.scrollTop));
 	snapshot({
 		id: 'scroll',
-		capture: () => scroller?.scrollTop ?? 0,
+		// Where it was when the navigation began: a skeleton may have replaced the page since.
+		capture: () => leftAt ?? scroller?.scrollTop ?? 0,
 		restore: (top: number) => scroller?.scrollTo(0, top)
 	});
 	afterNavigate(({ type, from, to }) => {
+		leftAt = undefined;
 		if (type === 'link' || (type === 'goto' && from?.url.href !== to?.url.href)) {
 			scroller?.scrollTo(0, 0);
 		}
@@ -91,7 +110,11 @@
 <svelte:document onvisibilitychange={onVisible} />
 
 <div class="scroll" tabindex="-1" bind:this={scroller}>
-	{@render children()}
+	{#if loading}
+		<Skeleton title={loading} />
+	{:else}
+		{@render children()}
+	{/if}
 </div>
 
 {#if data.user}

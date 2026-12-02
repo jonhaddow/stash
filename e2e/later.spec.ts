@@ -23,6 +23,23 @@ test('swiping right archives a link, and Undo brings it back', async ({ page }) 
 	await expect(page.getByRole('link', { name: /^A news story/ })).toBeVisible();
 });
 
+test('archiving shows at once, and the link comes back if the server fails', async ({ page }) => {
+	await open(page, '/later');
+	let answer = () => {};
+	await page.route('**/later?/archive', async (route) => {
+		await new Promise<void>((r) => (answer = r));
+		await route.fulfill({ status: 500 });
+	});
+	await swipe(page, page.getByRole('listitem').filter({ hasText: 'A news story' }), 150);
+	// Before the server answers.
+	await expect(page.getByRole('status')).toContainText('Archived: A news story');
+	await expect(page.getByRole('link', { name: /^A news story/ })).toBeHidden();
+	await expect(page.getByText('2 links')).toBeVisible();
+	answer();
+	await expect(page.getByRole('link', { name: /^A news story/ })).toBeVisible();
+	await expect(page.getByRole('status')).toBeHidden();
+});
+
 test('the archive lists finished links', async ({ page }) => {
 	await open(page, '/archive');
 	await expect(page.getByRole('link', { name: /^Something finished/ })).toBeVisible();

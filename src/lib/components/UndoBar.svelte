@@ -1,21 +1,13 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-
 	// "Archived: Some article. Undo", floating above the tabs after an action.
-	let {
-		message,
-		action,
-		fields
-	}: { message: string; action: string; fields: Record<string, string | number> } = $props();
+	// It shows as soon as the action is done here, before the server answers.
+	let { message, onundo }: { message: string; onundo: () => void } = $props();
 </script>
 
-<form class="undo" method="POST" {action} use:enhance role="status">
+<div class="undo" role="status">
 	<span>{message}</span>
-	{#each Object.entries(fields) as [name, value] (name)}
-		<input type="hidden" {name} {value} />
-	{/each}
-	<button>Undo</button>
-</form>
+	<button type="button" onclick={onundo}>Undo</button>
+</div>
 
 <style>
 	.undo {

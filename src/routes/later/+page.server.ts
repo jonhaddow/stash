@@ -24,10 +24,8 @@ export const actions: Actions = {
 		return { added: true };
 	},
 	archive: async ({ request, locals }) => {
-		const form = await request.formData();
-		const id = Number(form.get('id'));
+		const id = Number((await request.formData()).get('id'));
 		await setArchived(locals.db, id, new Date().toISOString());
-		return { archived: { id, title: String(form.get('title') ?? '') } };
 	},
 	undo: async ({ request, locals }) => {
 		await setArchived(locals.db, Number((await request.formData()).get('id')), null);
