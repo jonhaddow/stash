@@ -54,7 +54,7 @@
 	// the focus SvelteKit gives the body, so the keys (Space, arrows) scroll it.
 	let scroller = $state<HTMLElement>();
 	let leftAt: number | undefined;
-	beforeNavigate(() => (leftAt = scroller?.scrollTop));
+	beforeNavigate(() => (leftAt ??= scroller?.scrollTop));
 	snapshot({
 		id: 'scroll',
 		// Where it was when the navigation began: a skeleton may have replaced the page since.
