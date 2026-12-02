@@ -13,7 +13,7 @@ async function formItem(db: DB, form: FormData) {
 }
 
 export const itemActions = {
-	// Swipe left. Saving an entry marks it read too; the answer is for the Undo bar.
+	// Swipe left. Saving an entry marks it read too; the answer is the Later link's id, for Undo and Out of Later.
 	save: async ({ request, locals }) => {
 		const it = await formItem(locals.db, await request.formData());
 		const row = await saveLink(
@@ -23,7 +23,7 @@ export const itemActions = {
 			{ youtubeKey: env.YOUTUBE_API_KEY }
 		);
 		await setRead(locals.db, it.id, true);
-		return { saved: { id: it.id, title: it.title, savedId: row.id } };
+		return { savedId: row.id };
 	},
 	/** Back to unread, and out of Later. */
 	undo: async ({ request, locals }) => {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { act } from '#lib/act.ts';
 	import KindFilter from '#lib/components/KindFilter.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';
@@ -14,8 +15,8 @@
 	let { data, form }: PageProps = $props();
 
 	// Archive, Undo and Save show straight away, before the server answers, and are
-	// put back if it fails. Links archived here are hidden until the reload drops them;
-	// ones brought back go where they were until the reload has them again.
+	// put back if it fails. A link archived here is hidden until the reload drops it; one
+	// brought back shows where it was until the reload has it again.
 	const archived = new SvelteSet<number>();
 	const restored = new SvelteMap<number, { link: Saved; at: number }>();
 	const links = $derived.by(() => {
@@ -28,31 +29,39 @@
 	let undo = $state<{ link: Saved; at: number }>();
 	/** Links being saved from the box: shown at the top until the reload has them. */
 	let adding = $state<string[]>([]);
+	afterNavigate(() => {
+		archived.clear();
+		restored.clear();
+		undo = undefined;
+	});
 
 	function archive(link: Saved) {
-		const at = links.indexOf(link);
-		restored.delete(link.id);
-		const shown = (undo = { link, at });
-		// After the row has slid off (LinkRow).
-		let failed = false;
-		setTimeout(() => failed || restored.has(link.id) || archived.add(link.id), 200);
+		const shown = (undo = { link, at: links.indexOf(link) });
+		// Hidden once the row has slid off (LinkRow), unless it's done or undone by then.
+		let settled = false;
+		setTimeout(() => settled || restored.has(link.id) || archived.add(link.id), 200);
 		return act('?/archive', { id: link.id })
 			.then((result) => {
 				if (result.type !== 'success') throw new Error('Not archived');
 			})
 			.catch((e) => {
-				failed = true;
-				archived.delete(link.id);
 				if (undo === shown) undo = undefined;
 				throw e;
+			})
+			.finally(() => {
+				// Either way the reload has settled it (and saving it again must show it).
+				settled = true;
+				archived.delete(link.id);
 			});
 	}
 
-	function undoArchive({ link, at }: { link: Saved; at: number }) {
+	async function undoArchive(shown: { link: Saved; at: number }) {
 		undo = undefined;
-		archived.delete(link.id);
-		restored.set(link.id, { link, at });
-		void act('?/undo', { id: link.id });
+		const { id } = shown.link;
+		archived.delete(id);
+		restored.set(id, shown);
+		// Done or not, the reload now says where it is.
+		await act('?/undo', { id }).finally(() => restored.delete(id));
 	}
 
 	// Videos started and not finished go first, last watched at the top. Split by the

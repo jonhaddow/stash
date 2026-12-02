@@ -84,7 +84,7 @@
 		keep(it);
 		const saving = act(actionHere('save'), { id: it.id }).then((result) => {
 			if (result.type !== 'success') throw new Error('Not saved');
-			return (result.data as { saved: { savedId: number } }).saved.savedId;
+			return (result.data as { savedId: number }).savedId;
 		});
 		savedIds.set(it.id, saving);
 		const shown = (undo = {
@@ -101,6 +101,7 @@
 
 	/** Undo of a save: out of Later and unread again. */
 	async function undoSave(it: Item, saving: Promise<number>) {
+		undo = undefined;
 		savedNow.set(it.id, false);
 		setReadHere(it, false);
 		const savedId = await saving.catch(() => null);
@@ -163,12 +164,6 @@
 
 {#if undo}
 	{#key undo}
-		<UndoBar
-			message={undo.message}
-			onundo={() => {
-				undo?.run();
-				undo = undefined;
-			}}
-		/>
+		<UndoBar message={undo.message} onundo={undo.run} />
 	{/key}
 {/if}

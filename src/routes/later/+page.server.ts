@@ -26,7 +26,6 @@ export const actions: Actions = {
 	archive: async ({ request, locals }) => {
 		const id = Number((await request.formData()).get('id'));
 		await setArchived(locals.db, id, new Date().toISOString());
-		return { archived: id };
 	},
 	undo: async ({ request, locals }) => {
 		await setArchived(locals.db, Number((await request.formData()).get('id')), null);

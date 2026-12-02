@@ -53,12 +53,16 @@
 	// going somewhere new (or tapping a tab again) starts at the top. It also takes
 	// the focus SvelteKit gives the body, so the keys (Space, arrows) scroll it.
 	let scroller = $state<HTMLElement>();
+	let leftAt: number | undefined;
+	beforeNavigate(() => (leftAt = scroller?.scrollTop));
 	snapshot({
 		id: 'scroll',
-		capture: () => scroller?.scrollTop ?? 0,
+		// Where it was when the navigation began: a skeleton may have replaced the page since.
+		capture: () => leftAt ?? scroller?.scrollTop ?? 0,
 		restore: (top: number) => scroller?.scrollTo(0, top)
 	});
 	afterNavigate(({ type, from, to }) => {
+		leftAt = undefined;
 		if (type === 'link' || (type === 'goto' && from?.url.href !== to?.url.href)) {
 			scroller?.scrollTo(0, 0);
 		}
