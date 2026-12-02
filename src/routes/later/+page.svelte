@@ -8,21 +8,64 @@
 	import UndoBar from '#lib/components/UndoBar.svelte';
 	import { youtubeId } from '#lib/kind.ts';
 	import type { Saved } from '#lib/server/db/schema.ts';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	// Archive, Undo and Save show straight away, before the server answers, and are
+	// put back if it fails. Links archived here are hidden until the reload drops them;
+	// ones brought back go where they were until the reload has them again.
+	const archived = new SvelteSet<number>();
+	const restored = new SvelteMap<number, { link: Saved; at: number }>();
+	const links = $derived.by(() => {
+		const list = data.links.filter((l) => !archived.has(l.id));
+		const ids = new Set(list.map((l) => l.id));
+		for (const { link, at } of restored.values())
+			if (!ids.has(link.id)) list.splice(Math.min(at, list.length), 0, link);
+		return list;
+	});
+	let undo = $state<{ link: Saved; at: number }>();
+	/** Links being saved from the box: shown at the top until the reload has them. */
+	let adding = $state<string[]>([]);
+
+	function archive(link: Saved) {
+		const at = links.indexOf(link);
+		restored.delete(link.id);
+		const shown = (undo = { link, at });
+		// After the row has slid off (LinkRow).
+		let failed = false;
+		setTimeout(() => failed || restored.has(link.id) || archived.add(link.id), 200);
+		return act('?/archive', { id: link.id })
+			.then((result) => {
+				if (result.type !== 'success') throw new Error('Not archived');
+			})
+			.catch((e) => {
+				failed = true;
+				archived.delete(link.id);
+				if (undo === shown) undo = undefined;
+				throw e;
+			});
+	}
+
+	function undoArchive({ link, at }: { link: Saved; at: number }) {
+		undo = undefined;
+		archived.delete(link.id);
+		restored.set(link.id, { link, at });
+		void act('?/undo', { id: link.id });
+	}
 
 	// Videos started and not finished go first, last watched at the top. Split by the
 	// positions loaded with the page, so a row doesn't jump (and its player restart) mid-play.
 	const rank = $derived(new Map(data.started.map((id, i) => [id, i])));
 	const rankOf = (link: Saved) => rank.get(youtubeId(link.url) ?? '');
 	const watching = $derived(
-		data.links.filter((l) => rankOf(l) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!)
+		links.filter((l) => rankOf(l) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!)
 	);
-	const rest = $derived(data.links.filter((l) => rankOf(l) === undefined));
+	const rest = $derived(links.filter((l) => rankOf(l) === undefined));
 
 	// Time to watch, in total, from the lengths YouTube gave when they were saved.
-	const videoSeconds = $derived(data.links.reduce((sum, l) => sum + (l.duration ?? 0), 0));
+	const videoSeconds = $derived(links.reduce((sum, l) => sum + (l.duration ?? 0), 0));
 	const videoTime = $derived(
 		videoSeconds >= 3600
 			? `${Math.round(videoSeconds / 3600)}h`
@@ -45,14 +88,27 @@
 		<h1>Later</h1>
 		<div class="end">
 			<p class="muted count">
-				<span>{data.links.length} {data.links.length === 1 ? what.slice(0, -1) : what}</span>
+				<span>{links.length} {links.length === 1 ? what.slice(0, -1) : what}</span>
 				{#if videoTime}<span>{videoTime} to watch</span>{/if}
 			</p>
 			<OrderPicker list="later" order={data.order} />
 		</div>
 	</header>
 
-	<form class="add" method="POST" action="?/add" use:enhance>
+	<form
+		class="add"
+		method="POST"
+		action="?/add"
+		use:enhance={({ formData, formElement }) => {
+			const url = String(formData.get('url'));
+			adding = [url, ...adding];
+			formElement.reset();
+			return async ({ update }) => {
+				await update({ reset: false });
+				adding = adding.filter((u) => u !== url);
+			};
+		}}
+	>
 		<label class="sr" for="add-url">Link to save</label>
 		<input
 			id="add-url"
@@ -83,12 +139,20 @@
 						label: 'Archive',
 						icon: 'archive',
 						away: true,
-						run: () => act('?/archive', { id: link.id, title: link.title })
+						run: () => archive(link)
 					}}
 				/>
 			{/each}
 		</ul>
 	{/snippet}
+
+	{#if adding.length}
+		<ul class="list adding">
+			{#each adding as url (url)}
+				<LinkRow {url} title={url} source="Saving…" at={new Date().toISOString()} />
+			{/each}
+		</ul>
+	{/if}
 
 	{#if watching.length}
 		<section aria-labelledby="watching">
@@ -103,20 +167,16 @@
 		{/if}
 	{:else if rest.length}
 		{@render rows(rest)}
-	{:else}
+	{:else if !adding.length}
 		<p class="empty muted">
 			Nothing to read. Share a link to Stash from any app, or save one from Feeds.
 		</p>
 	{/if}
 </main>
 
-{#if form?.archived}
-	{#key form.archived.id}
-		<UndoBar
-			message="Archived: {form.archived.title}"
-			action="?/undo"
-			fields={{ id: form.archived.id }}
-		/>
+{#if undo}
+	{#key undo}
+		<UndoBar message="Archived: {undo.link.title}" onundo={() => undoArchive(undo!)} />
 	{/key}
 {/if}
 
@@ -159,6 +219,9 @@
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 		color: var(--muted);
+	}
+	.adding {
+		opacity: 0.6;
 	}
 	.empty {
 		text-align: center;

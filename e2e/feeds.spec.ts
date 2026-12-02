@@ -18,10 +18,12 @@ test('feed entries, unread only by default, and saving one for later', async ({ 
 
 	// Swiping left saves it and marks it read; it stays put until the list is refreshed.
 	const row = () => page.getByRole('listitem').filter({ hasText: 'Sourdough in a day' });
+	const saved = page.waitForResponse((r) => r.url().includes('/save'));
 	await swipe(page, row(), -150);
 	await expect(page.getByRole('status')).toContainText('In Later: Sourdough in a day');
 	await expect(row()).toContainText('In Later');
 	await expect(row().getByLabel('Unread')).toBeHidden();
+	await saved;
 	await open(page, '/later?kind=video');
 	await expect(page.getByRole('link', { name: /^Sourdough in a day/ })).toBeVisible();
 

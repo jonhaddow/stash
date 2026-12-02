@@ -55,41 +55,79 @@
 			(a, b) => sign * (a.publishedAt.localeCompare(b.publishedAt) || a.id - b.id)
 		);
 	});
-	const keep = (it: Item, changes: Partial<Item> = {}) =>
-		kept.set(it.id, { ...it, readAt: it.readAt ?? new Date().toISOString(), ...changes });
+	const keep = (it: Item) =>
+		kept.set(it.id, { ...it, readAt: it.readAt ?? new Date().toISOString() });
 
 	const changeUnread = getUnreadChange();
 
 	function setRead(it: Item, read: boolean) {
-		if (isUnread(it) === read) changeUnread(read ? -1 : 1);
-		readNow.set(it.id, read);
+		setReadHere(it, read);
 		if (read) keep(it);
 		// keepalive: the request outlives the page if the link replaces it.
 		void fetch(`/items/${it.id}/read`, { method: read ? 'POST' : 'DELETE', keepalive: true });
 	}
 
-	/** Saved by a swipe: the server marks it read, so drop any override here (or Undo would bring it back looking read). */
-	async function save(it: Item) {
-		if (isUnread(it)) changeUnread(-1);
-		readNow.delete(it.id);
+	// In Later or not, as changed here: shown straight away, before the server answers.
+	const savedNow = new SvelteMap<number, boolean>();
+	const isSaved = (it: Item) => savedNow.get(it.id) ?? !!it.savedId;
+	/** The Later link an entry was saved as here, once the server says. */
+	const savedIds = new SvelteMap<number, Promise<number>>();
+
+	let undo = $state<{ message: string; run: () => void }>();
+
+	/** Swiped left: in Later and read straight away; put back if the server fails. */
+	function save(it: Item) {
+		const wasUnread = isUnread(it);
+		if (wasUnread) changeUnread(-1);
+		readNow.set(it.id, true);
+		savedNow.set(it.id, true);
 		keep(it);
-		const result = await act(actionHere('save'), { id: it.id });
-		if (result.type === 'success')
-			keep(it, { savedId: (result.data as { saved: { savedId: number } }).saved.savedId });
+		const saving = act(actionHere('save'), { id: it.id }).then((result) => {
+			if (result.type !== 'success') throw new Error('Not saved');
+			return (result.data as { saved: { savedId: number } }).saved.savedId;
+		});
+		savedIds.set(it.id, saving);
+		const shown = (undo = {
+			message: `In Later: ${it.title}`,
+			run: () => void undoSave(it, saving)
+		});
+		saving.catch(() => {
+			savedNow.set(it.id, false);
+			if (wasUnread) setReadHere(it, false);
+			if (undo === shown) undo = undefined;
+		});
+		return saving;
+	}
+
+	/** Undo of a save: out of Later and unread again. */
+	async function undoSave(it: Item, saving: Promise<number>) {
+		savedNow.set(it.id, false);
+		setReadHere(it, false);
+		const savedId = await saving.catch(() => null);
+		if (savedId) await act(actionHere('undo'), { id: it.id, savedId });
 	}
 
 	async function unsave(it: Item) {
-		if (kept.has(it.id)) keep(it, { savedId: null });
-		await act(actionHere('unsave'), { savedId: it.savedId! });
+		savedNow.set(it.id, false);
+		try {
+			const savedId = await (savedIds.get(it.id) ?? it.savedId!);
+			const result = await act(actionHere('unsave'), { savedId });
+			if (result.type !== 'success') throw new Error('Not unsaved');
+		} catch (e) {
+			savedNow.set(it.id, true);
+			throw e;
+		}
+	}
+
+	/** Read or unread on screen only (the server does it with the action). */
+	function setReadHere(it: Item, read: boolean) {
+		if (isUnread(it) === read) changeUnread(read ? -1 : 1);
+		readNow.set(it.id, read);
 	}
 
 	/** A form action on this page's URL, keeping its filters ("?/name" alone would drop them). */
 	const actionHere = (name: string) =>
 		page.url.search ? `${page.url.search}&/${name}` : `?/${name}`;
-
-	const saved = $derived(
-		(page.form as { saved?: { id: number; title: string; savedId: number } } | null)?.saved
-	);
 </script>
 
 {#if items.length}
@@ -103,12 +141,12 @@
 				source={it.feedTitle}
 				at={it.publishedAt}
 				{unread}
-				saved={!!it.savedId}
+				saved={isSaved(it)}
 				onopen={() => setRead(it, true)}
 				right={unread
 					? { label: 'Read', icon: 'read', run: () => setRead(it, true) }
 					: { label: 'Unread', icon: 'unread', run: () => setRead(it, false) }}
-				left={it.savedId
+				left={isSaved(it)
 					? { label: 'Out of Later', icon: 'unlater', run: () => unsave(it) }
 					: { label: 'Later', icon: 'later', run: () => save(it) }}
 			/>
@@ -123,12 +161,14 @@
 	{@render empty()}
 {/if}
 
-{#if saved}
-	{#key saved}
+{#if undo}
+	{#key undo}
 		<UndoBar
-			message="In Later: {saved.title}"
-			action={actionHere('undo')}
-			fields={{ id: saved.id, savedId: saved.savedId }}
+			message={undo.message}
+			onundo={() => {
+				undo?.run();
+				undo = undefined;
+			}}
 		/>
 	{/key}
 {/if}
