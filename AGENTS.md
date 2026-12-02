@@ -8,7 +8,7 @@ Jon's read-it-later app and feed reader, replacing Readkit (with Instapaper and 
 - Feeds are parsed with regexes (`parse.ts`), not an XML library, to stay inside the Workers CPU limit.
 - Subreddit `.rss` links go through Reddit's signed-in API (`reddit.ts`; secrets from 1Password's "Reddit API") and come back as Atom.
 - The add box (Settings → Feeds) starts with YouTube, Reddit or RSS. A name searches YouTube (`YOUTUBE_API_KEY`) or Feedly; a subreddit can be a bare name. Reddit options and YouTube Shorts are kept in the feed URL (`feed-url.ts`). Saving a YouTube link to Later uses the same key for its title, image and length (YouTube often refuses Workers its pages).
-- Opens without signal: the service worker keeps each page and its data, and shows the last copy when the network fails or takes over 3s. Swipes and saves still need the network.
+- Opens without signal: the service worker keeps each page and its data, and a page shows its last copy when the network fails or takes over 3s (data only when it fails, so a slow reload after a swipe can't bring back the old list). Each data load re-fetches its page's HTML to keep that copy current. Swipes and saves still need the network.
 - After each sync, a push sends the unread count for the app icon's badge.
 - `/save?url=` is the bookmarklet in Settings, for a computer's browser: a signed-in GET that saves (so any site could add a link) and goes back.
 - `/api/save` is the iOS Shortcut: `Authorization: Bearer <token>`, made in Settings, only its hash kept.
