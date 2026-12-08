@@ -7,7 +7,6 @@
 	import LinkRow from '#lib/components/LinkRow.svelte';
 	import OrderPicker from '#lib/components/OrderPicker.svelte';
 	import UndoBar from '#lib/components/UndoBar.svelte';
-	import { youtubeId } from '#lib/kind.ts';
 	import type { Saved } from '#lib/server/db/schema.ts';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import type { PageProps } from './$types';
@@ -63,15 +62,6 @@
 		// Done or not, the reload now says where it is.
 		await act('?/undo', { id }).finally(() => restored.delete(id));
 	}
-
-	// Videos started and not finished go first, last watched at the top. Split by the
-	// positions loaded with the page, so a row doesn't jump (and its player restart) mid-play.
-	const rank = $derived(new Map(data.started.map((id, i) => [id, i])));
-	const rankOf = (link: Saved) => rank.get(youtubeId(link.url) ?? '');
-	const watching = $derived(
-		links.filter((l) => rankOf(l) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!)
-	);
-	const rest = $derived(links.filter((l) => rankOf(l) === undefined));
 
 	// Time to watch, in total, from the lengths YouTube gave when they were saved.
 	const videoSeconds = $derived(links.reduce((sum, l) => sum + (l.duration ?? 0), 0));
@@ -135,7 +125,15 @@
 
 	<KindFilter kind={data.kind} />
 
-	{#snippet rows(links: Saved[])}
+	{#if adding.length}
+		<ul class="list adding">
+			{#each adding as url (url)}
+				<LinkRow {url} title={url} source="Saving…" at={new Date().toISOString()} />
+			{/each}
+		</ul>
+	{/if}
+
+	{#if links.length}
 		<ul class="list">
 			{#each links as link (link.id)}
 				<LinkRow
@@ -153,29 +151,6 @@
 				/>
 			{/each}
 		</ul>
-	{/snippet}
-
-	{#if adding.length}
-		<ul class="list adding">
-			{#each adding as url (url)}
-				<LinkRow {url} title={url} source="Saving…" at={new Date().toISOString()} />
-			{/each}
-		</ul>
-	{/if}
-
-	{#if watching.length}
-		<section aria-labelledby="watching">
-			<h2 id="watching">Continue watching</h2>
-			{@render rows(watching)}
-		</section>
-		{#if rest.length}
-			<section aria-labelledby="not-started">
-				<h2 id="not-started">Not started</h2>
-				{@render rows(rest)}
-			</section>
-		{/if}
-	{:else if rest.length}
-		{@render rows(rest)}
 	{:else if !adding.length}
 		<p class="empty muted">
 			Nothing to read. Share a link to Stash from any app, or save one from Feeds.
@@ -220,14 +195,6 @@
 		border: 1.5px solid var(--field);
 		background: var(--bg);
 		font-size: 16px;
-	}
-	h2 {
-		margin: 0 0 4px;
-		font-size: 13px;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--muted);
 	}
 	.adding {
 		opacity: 0.6;
