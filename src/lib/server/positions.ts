@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { DB } from './db/index.ts';
 import { videoPosition } from './db/schema.ts';
 
@@ -19,13 +19,4 @@ export async function setPosition(db: DB, videoId: string, seconds: number | nul
 		.insert(videoPosition)
 		.values({ videoId, ...row })
 		.onConflictDoUpdate({ target: videoPosition.videoId, set: row });
-}
-
-/** IDs of videos started and not finished, most recently watched first. */
-export async function startedVideos(db: DB): Promise<string[]> {
-	const rows = await db
-		.select({ videoId: videoPosition.videoId })
-		.from(videoPosition)
-		.orderBy(desc(videoPosition.updatedAt));
-	return rows.map((r) => r.videoId);
 }

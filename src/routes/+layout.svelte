@@ -87,9 +87,8 @@
 
 	// Coming back to the app from the background: if a new version was deployed
 	// meanwhile, load it straight away; otherwise reload the page's data, so it isn't
-	// left showing what it had when the app was last open. Not while a video's open:
-	// the reload would move a video just started into Later's "Continue watching",
-	// remaking its row and closing the player (a new version then loads on the next tap).
+	// left showing what it had when the app was last open. Not while a dialog is open,
+	// so a reload doesn't interrupt a playing video (a new version then loads on the next tap).
 	async function onVisible() {
 		if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
 		if (await updated.check()) location.reload();
