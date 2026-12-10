@@ -17,7 +17,7 @@
 	<header>
 		<h1>Feeds</h1>
 		<div class="end">
-			<Button variant="secondary" size="sm" href="/settings/feeds">Manage</Button>
+			<Button variant="ghost" size="sm" href="/settings/feeds">Manage</Button>
 			<OrderPicker list="feeds" order={data.order} />
 		</div>
 	</header>
@@ -25,12 +25,13 @@
 	<div class="filters">
 		<KindFilter kind={data.kind ?? null} />
 		<a
-			class="chip"
+			class="unread-toggle"
 			class:on={data.unreadOnly}
 			href={withParam('all', data.unreadOnly ? '1' : null)}
 			aria-current={data.unreadOnly ? 'true' : undefined}
 			data-sveltekit-replacestate
 		>
+			<span class="dot" aria-hidden="true"></span>
 			Unread
 		</a>
 	</div>
@@ -51,27 +52,63 @@
 </main>
 
 <style>
-	/* Baseline, like Later's header, so the order picker sits at the same height on both tabs. */
 	header {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
 	}
 	.end {
 		display: flex;
-		align-items: baseline;
-		gap: 8px;
+		align-items: center;
+		gap: 4px;
 	}
 	.filters {
 		display: flex;
-		gap: 8px;
+		align-items: center;
+		gap: 12px;
 	}
 	.filters :global(.segments) {
 		flex: 1;
 	}
-	.filters .chip {
-		min-height: 46px;
+	/* Visually distinct from the mutually-exclusive Kind tabs: a pill toggle. */
+	.unread-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 34px;
+		padding: 0 12px;
+		border: 1.5px solid var(--field);
+		border-radius: 999px;
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.6px;
+		text-transform: uppercase;
+		color: var(--muted);
+		text-decoration: none;
+		transition:
+			background-color 0.15s,
+			border-color 0.15s,
+			color 0.15s,
+			opacity 0.1s;
+	}
+	.unread-toggle:active {
+		opacity: 0.65;
+	}
+	.unread-toggle .dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--field);
+		transition: background-color 0.15s;
+	}
+	.unread-toggle.on {
+		background: var(--note-bg);
+		border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+		color: var(--note-ink);
+	}
+	.unread-toggle.on .dot {
+		background: var(--accent);
 	}
 	.empty {
 		text-align: center;

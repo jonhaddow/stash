@@ -64,6 +64,7 @@
 		width: 44px;
 		height: 44px;
 		border: 0;
+		border-radius: 4px;
 		background: none;
 		color: var(--muted);
 		cursor: pointer;

@@ -47,6 +47,7 @@ test('the archive lists finished links', async ({ page }) => {
 
 test('a pasted link that isn’t one is refused', async ({ page }) => {
 	await open(page, '/later');
+	await page.getByRole('button', { name: 'Add link' }).click();
 	// type=url would stop the form; the server's check is what's tested.
 	await page.getByLabel('Link to save').evaluate((el) => el.setAttribute('type', 'text'));
 	await page.getByLabel('Link to save').fill('not a link');

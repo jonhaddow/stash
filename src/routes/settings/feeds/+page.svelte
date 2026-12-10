@@ -43,8 +43,10 @@
 </svelte:head>
 
 <main class="page">
-	<a class="back" href="/settings">‹ Settings</a>
-	<h1>Feeds</h1>
+	<header>
+		<a class="back" href="/settings">‹ Settings</a>
+		<h1>Feeds</h1>
+	</header>
 
 	<form
 		class="add"

@@ -13,7 +13,10 @@
 	import { setUnreadChange } from '#lib/unread.ts';
 	// Served with the app (not Google Fonts): no extra connections before text shows.
 	import '@fontsource-variable/manrope';
+	import '@fontsource-variable/newsreader/standard.css';
+	import '@fontsource-variable/newsreader/standard-italic.css';
 	import font from '@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url';
+	import serifFont from '@fontsource-variable/newsreader/files/newsreader-latin-standard-normal.woff2?url';
 	import './app.css';
 
 	let { data, children }: LayoutProps = $props();
@@ -106,6 +109,7 @@
 
 <svelte:head>
 	<link rel="preload" href={font} as="font" type="font/woff2" crossorigin="anonymous" />
+	<link rel="preload" href={serifFont} as="font" type="font/woff2" crossorigin="anonymous" />
 </svelte:head>
 
 <svelte:document onvisibilitychange={onVisible} />
@@ -169,64 +173,78 @@
 		outline: none;
 	}
 
-	/* Along the bottom, under a rule. */
+	/* Along the bottom, under a subtle rule. */
 	nav {
 		flex: none;
 		height: calc(var(--tabs) + env(safe-area-inset-bottom));
 		padding-bottom: env(safe-area-inset-bottom);
 		background: var(--bg);
-		border-top: 1px solid var(--ink);
+		border-top: 1px solid var(--line);
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		view-transition-name: tabs;
 	}
 	nav a {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 2px;
+		gap: 3px;
 		font-size: 10px;
 		font-weight: 700;
-		letter-spacing: 0.8px;
+		letter-spacing: 0.7px;
 		text-transform: uppercase;
 		color: var(--muted);
 		text-decoration: none;
-		transition: color 0.2s;
+		transition: color 0.15s;
 	}
 	.icon {
 		position: relative;
 		display: flex;
 	}
 	.icon svg {
-		width: 24px;
-		height: 24px;
+		width: 22px;
+		height: 22px;
 		transition: scale 0.1s ease-out;
 	}
 	/* Pressed: the icon shrinks a little. */
 	nav a:active .icon svg {
 		scale: 0.85;
 	}
-	/* The open tab: dark, a bolder icon, and an accent bar along the rule. */
+	/* The open tab: dark, a bolder icon, and a centered accent pill along the top edge. */
 	nav a.active {
 		color: var(--ink);
-		box-shadow: inset 0 3px 0 var(--accent);
+	}
+	nav a.active::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 50%;
+		translate: -50% 0;
+		width: 28px;
+		height: 2.5px;
+		border-radius: 0 0 2px 2px;
+		background: var(--accent);
 	}
 	nav a.active .icon svg {
-		stroke-width: 2.4;
+		stroke-width: 2.2;
+		color: var(--accent);
 	}
 	.badge {
 		position: absolute;
-		top: -5px;
+		top: -6px;
 		left: 14px;
 		min-width: 18px;
 		height: 18px;
 		padding: 0 5px;
+		border-radius: 999px;
+		border: 2px solid var(--bg);
 		background: var(--accent);
 		color: var(--on-accent);
-		font-size: 11px;
+		font-size: 10px;
 		font-weight: 800;
-		line-height: 18px;
+		line-height: 14px;
 		text-align: center;
 	}
 
@@ -234,21 +252,21 @@
 	@media (min-width: 960px) {
 		nav {
 			order: -1;
-			height: 64px;
+			height: 60px;
 			/* In line with the page's column: 384px is half of .page's 832px, less its 32px padding. */
 			padding: 0 max(32px, calc(50% - 384px));
 			display: flex;
 			align-items: center;
 			gap: 28px;
 			border-top: 0;
-			border-bottom: 1px solid var(--ink);
+			border-bottom: 1px solid var(--line);
 		}
 		nav::before {
 			content: 'Stash';
 			margin-right: auto;
 			font-family: var(--serif);
 			font-size: 24px;
-			font-weight: 700;
+			font-weight: 600;
 			font-style: italic;
 			color: var(--ink);
 		}
@@ -258,8 +276,12 @@
 			height: 100%;
 			font-size: 12px;
 		}
-		nav a.active {
-			box-shadow: inset 0 -3px 0 var(--accent);
+		nav a.active::after {
+			top: auto;
+			bottom: 0;
+			width: 100%;
+			height: 2.5px;
+			border-radius: 2px 2px 0 0;
 		}
 		.icon {
 			order: 1;
@@ -269,6 +291,9 @@
 		}
 		.badge {
 			position: static;
+			border: 0;
+			line-height: 18px;
+			font-size: 11px;
 		}
 	}
 </style>

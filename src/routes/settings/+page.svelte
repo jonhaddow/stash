@@ -62,7 +62,7 @@
 </svelte:head>
 
 <main class="page">
-	<h1>Settings</h1>
+	<header><h1>Settings</h1></header>
 
 	<ul class="list">
 		<li><a href="/settings/feeds">Feeds <span class="muted">›</span></a></li>
