@@ -26,7 +26,7 @@
 			if (!ids.has(link.id)) list.splice(Math.min(at, list.length), 0, link);
 		return list;
 	});
-	let undo = $state<{ link: Saved; at: number }>();
+	let undo = $state<{ link: Saved; at: number; cancel: () => void }>();
 	/** Links being saved from the box: shown at the top until the reload has them. */
 	let adding = $state<string[]>([]);
 	// Collapsed by default so the reading list starts near the top; opens on + or a form error.
@@ -40,11 +40,17 @@
 	});
 
 	function archive(link: Saved) {
-		const shown = (undo = { link, at: links.indexOf(link) });
-		// Hidden once the row has slid off and collapsed (LinkRow), unless it's done or undone by then.
 		let settled = false;
+		let rejectRow: ((reason?: unknown) => void) | undefined;
+		const cancelled = new Promise<never>((_, reject) => (rejectRow = reject));
+		const shown = (undo = {
+			link,
+			at: links.indexOf(link),
+			cancel: () => !settled && rejectRow?.(new Error('Undone'))
+		});
+		// Hidden once the row has slid off and collapsed (LinkRow), unless it's done or undone by then.
 		setTimeout(() => settled || restored.has(link.id) || archived.add(link.id), 340);
-		return act('?/archive', { id: link.id })
+		const request = act('?/archive', { id: link.id })
 			.then((result) => {
 				if (result.type !== 'success') throw new Error('Not archived');
 			})
@@ -57,10 +63,12 @@
 				settled = true;
 				archived.delete(link.id);
 			});
+		return Promise.race([request, cancelled]);
 	}
 
-	async function undoArchive(shown: { link: Saved; at: number }) {
+	async function undoArchive(shown: { link: Saved; at: number; cancel: () => void }) {
 		undo = undefined;
+		shown.cancel();
 		const { id } = shown.link;
 		archived.delete(id);
 		restored.set(id, shown);
@@ -128,7 +136,7 @@
 		</p>
 	</header>
 
-	{#if showAdd || form?.error}
+	{#if showAdd}
 		<div class="add-tray" transition:slide={{ duration: 160 }}>
 			<form
 				class="add"
@@ -142,6 +150,7 @@
 						await update({ reset: false });
 						adding = adding.filter((u) => u !== url);
 						if (result.type === 'success') showAdd = false;
+						else if (result.type === 'failure') showAdd = true;
 					};
 				}}
 			>

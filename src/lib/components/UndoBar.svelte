@@ -8,11 +8,18 @@
 		ondismiss
 	}: { message: string; onundo: () => void; ondismiss?: () => void } = $props();
 
-	let paused = $state(false);
+	let hovered = $state(false);
+	let focused = $state(false);
+	const paused = $derived(hovered || focused);
+	let remaining = 5000;
 	$effect(() => {
 		if (!ondismiss || paused) return;
-		const timer = setTimeout(ondismiss, 5000);
-		return () => clearTimeout(timer);
+		const started = Date.now();
+		const timer = setTimeout(ondismiss, remaining);
+		return () => {
+			clearTimeout(timer);
+			remaining = Math.max(0, remaining - (Date.now() - started));
+		};
 	});
 </script>
 
@@ -20,10 +27,10 @@
 	class="undo"
 	class:paused
 	role="status"
-	onpointerenter={() => (paused = true)}
-	onpointerleave={() => (paused = false)}
-	onfocusin={() => (paused = true)}
-	onfocusout={() => (paused = false)}
+	onpointerenter={() => (hovered = true)}
+	onpointerleave={() => (hovered = false)}
+	onfocusin={() => (focused = true)}
+	onfocusout={() => (focused = false)}
 >
 	<span>{message}</span>
 	<button type="button" onclick={onundo}>Undo</button>
