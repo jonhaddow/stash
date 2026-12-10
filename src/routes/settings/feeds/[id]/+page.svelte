@@ -21,11 +21,13 @@
 </svelte:head>
 
 <main class="page">
-	<a class="back" href="/settings/feeds">‹ Feeds</a>
-	<h1>{f.title}</h1>
-	<p class="muted links">
-		<a href={f.url} target="_blank" rel="noopener noreferrer">{f.url}</a>
-	</p>
+	<header class="masthead">
+		<a class="back" href="/settings/feeds">‹ Feeds</a>
+		<h1>{f.title}</h1>
+		<p class="muted links">
+			<a href={f.url} target="_blank" rel="noopener noreferrer">{f.url}</a>
+		</p>
+	</header>
 
 	<form class="edit" method="POST" action="?/edit" use:enhance>
 		<label class="field">
@@ -100,7 +102,12 @@
 		flex-direction: column;
 		gap: 10px;
 	}
-	header {
+	.masthead {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.group header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;

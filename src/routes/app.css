@@ -7,29 +7,29 @@
 @import 'tw-animate-css';
 @import 'shadcn-svelte/tailwind.css';
 
-/* The components' colour names, mapped onto the app's own. Square corners, like
-   the rest of the app. */
+/* The components' colour names, mapped onto the app's own. Crisp micro-radii,
+   like an editorial print-meets-digital utility. */
 @theme inline {
 	--color-background: var(--bg);
 	--color-foreground: var(--ink);
 	--color-primary: var(--accent);
 	--color-primary-foreground: var(--on-accent);
-	--color-secondary: var(--line);
+	--color-secondary: var(--surface);
 	--color-secondary-foreground: var(--ink);
-	--color-muted: var(--line);
+	--color-muted: var(--surface);
 	--color-muted-foreground: var(--muted);
-	--color-accent: var(--line);
+	--color-accent: var(--surface);
 	--color-accent-foreground: var(--ink);
 	--color-popover: var(--bg);
 	--color-popover-foreground: var(--ink);
 	--color-destructive: var(--over);
-	--color-border: var(--ink);
+	--color-border: var(--line);
 	--color-input: var(--field);
 	--color-ring: var(--ink);
-	--radius-sm: 0;
-	--radius-md: 0;
-	--radius-lg: 0;
-	--radius-xl: 0;
+	--radius-sm: 2px;
+	--radius-md: 4px;
+	--radius-lg: 8px;
+	--radius-xl: 12px;
 	--font-sans: 'Manrope Variable', system-ui, sans-serif;
 }
 
@@ -43,7 +43,8 @@
 		/* Text on an --accent background (primary buttons, chosen options). */
 		--on-accent: light-dark(#ffffff, #2a1505);
 		--muted: light-dark(#6f675d, #a39a8f);
-		--line: light-dark(#ebe5dc, #2c2925);
+		--surface: light-dark(#f2ece1, #1f1d1a);
+		--line: light-dark(#e6dfd3, #2c2925);
 		--field: light-dark(#d3cbbf, #45403a);
 		--over: light-dark(#b3261e, #ff998f);
 		--good: light-dark(#2f7d4f, #6cc98f);
@@ -52,7 +53,7 @@
 		--alert-bg: light-dark(#fbe9e5, #3a1814);
 		--alert-ink: light-dark(#9f2118, #ffb4a8);
 		/* Headlines and titles; the rest is Manrope. */
-		--serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+		--serif: 'Newsreader Variable', 'Iowan Old Style', Georgia, serif;
 		/* The tab bar's height, above the safe area. */
 		--tabs: 56px;
 		color-scheme: light dark;
@@ -101,10 +102,10 @@
 	.page {
 		max-width: 640px;
 		margin: 0 auto;
-		padding: 28px 16px 44px;
+		padding: 18px 16px 40px;
 		display: flex;
 		flex-direction: column;
-		gap: 20px;
+		gap: 14px;
 	}
 
 	/* A double rule under the page's title, like a newspaper's masthead. */
@@ -117,23 +118,33 @@
 	@media (min-width: 960px) {
 		.page {
 			max-width: 832px;
-			padding: 48px 32px 64px;
+			padding: 32px 32px 64px;
+			gap: 18px;
 		}
 	}
 
 	h1 {
 		margin: 0;
 		font-family: var(--serif);
-		font-size: 40px;
-		font-weight: 700;
-		letter-spacing: -0.5px;
+		font-size: 32px;
+		font-weight: 600;
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+		font-optical-sizing: auto;
+	}
+
+	@media (min-width: 960px) {
+		h1 {
+			font-size: 36px;
+		}
 	}
 
 	h2 {
 		margin: 0;
 		font-family: var(--serif);
 		font-size: 20px;
-		font-weight: 700;
+		font-weight: 600;
+		font-optical-sizing: auto;
 	}
 
 	p {
@@ -170,12 +181,21 @@
 	.field input,
 	.field select,
 	.field textarea {
-		min-height: 48px;
+		min-height: 46px;
 		padding: 10px 14px;
 		border: 1.5px solid var(--field);
+		border-radius: 4px;
 		background: var(--bg);
-		font-size: 17px;
+		font-size: 16px;
 		font-weight: 400;
+		transition: border-color 0.15s;
+	}
+
+	.field input:focus,
+	.field select:focus,
+	.field textarea:focus {
+		outline: none;
+		border-color: var(--ink);
 	}
 
 	.field textarea {
@@ -187,17 +207,20 @@
 		background: var(--alert-bg);
 		color: var(--alert-ink);
 		padding: 12px 14px;
+		border-radius: 4px;
 		font-size: 15px;
 	}
 
 	.back {
 		display: inline-flex;
 		align-items: center;
-		min-height: 44px;
+		gap: 4px;
+		min-height: 36px;
+		margin-bottom: -6px;
 		color: var(--muted);
 		text-decoration: none;
 		font-weight: 600;
-		font-size: 15px;
+		font-size: 14px;
 		align-self: flex-start;
 	}
 
@@ -311,6 +334,7 @@
 		background: var(--note-bg);
 		color: var(--note-ink);
 		padding: 12px 14px;
+		border-radius: 4px;
 		font-size: 15px;
 	}
 
@@ -323,23 +347,21 @@
 	}
 }
 
-/* Moving between pages (+layout.svelte): the old page fades out and the new one
-   fades in, rising a little. */
+/* Moving between pages (+layout.svelte): crisp crossfade in place, no vertical jump. */
 ::view-transition-old(root) {
-	animation: 120ms ease-out both fade-out;
+	animation: 110ms ease-out both fade-out;
 }
 ::view-transition-new(root) {
-	animation: 220ms ease-out both rise-in;
+	animation: 160ms ease-out both fade-in;
 }
 @keyframes fade-out {
 	to {
 		opacity: 0;
 	}
 }
-@keyframes rise-in {
+@keyframes fade-in {
 	from {
 		opacity: 0;
-		translate: 0 8px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {

@@ -164,6 +164,6 @@
 
 {#if undo}
 	{#key undo}
-		<UndoBar message={undo.message} onundo={undo.run} />
+		<UndoBar message={undo.message} onundo={undo.run} ondismiss={() => (undo = undefined)} />
 	{/key}
 {/if}

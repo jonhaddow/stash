@@ -6,64 +6,87 @@
 
 <main class="page" aria-busy="true">
 	<header><h1>{title}</h1></header>
-	<span class="bar"></span>
-	<ul class="list" aria-hidden="true">
-		{#each { length: 6 }, i (i)}
-			<li>
-				<span class="text">
-					<span class="line"></span>
-					<span class="line short"></span>
-				</span>
-				<span class="thumb"></span>
-			</li>
-		{/each}
-	</ul>
+	{#if title === 'Settings'}
+		<div class="settings-bones" aria-hidden="true">
+			<span class="bar"></span>
+			<span class="bar"></span>
+			<span class="block"></span>
+		</div>
+	{:else}
+		<span class="bar"></span>
+		<ul class="list" aria-hidden="true">
+			{#each { length: 6 }, i (i)}
+				<li>
+					<span class="text">
+						<span class="line short"></span>
+						<span class="line"></span>
+					</span>
+					<span class="thumb"></span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 </main>
 
 <style>
 	li {
 		display: flex;
 		align-items: center;
-		gap: 16px;
-		padding: 16px 0;
+		gap: 14px;
+		padding: 14px 0;
 	}
 	.text {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 8px;
+	}
+	.settings-bones {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
 	}
 	.line,
 	.thumb,
-	.bar {
+	.bar,
+	.block {
 		display: block;
-		background: var(--line);
-		animation: pulse 1.2s ease-in-out infinite alternate;
+		border-radius: 4px;
+		background: linear-gradient(90deg, var(--surface) 25%, var(--line) 50%, var(--surface) 75%);
+		background-size: 200% 100%;
+		animation: shimmer 1.4s ease-in-out infinite;
 	}
 	.line {
-		height: 16px;
+		height: 18px;
 		width: 85%;
 	}
 	.short {
-		height: 12px;
-		width: 40%;
+		height: 11px;
+		width: 38%;
 	}
 	.thumb {
-		width: 76px;
-		aspect-ratio: 1;
+		width: 88px;
+		aspect-ratio: 16 / 10;
 	}
 	.bar {
-		height: 46px;
+		height: 40px;
 	}
-	@keyframes pulse {
+	.block {
+		height: 96px;
+	}
+	@keyframes shimmer {
+		from {
+			background-position: 200% 0;
+		}
 		to {
-			opacity: 0.45;
+			background-position: -200% 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.line,
 		.thumb,
-		.bar {
+		.bar,
+		.block {
 			animation: none;
 		}
 	}

@@ -95,6 +95,7 @@
 	.pull.armed,
 	.pull.refreshing {
 		color: var(--accent);
+		transition: translate 0.18s ease-out;
 	}
 	svg {
 		width: 22px;

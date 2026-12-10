@@ -66,6 +66,7 @@
 	let li: HTMLLIElement;
 	let dx = $state(0);
 	let dragging = $state(false);
+	let away = $state(false);
 	let start: { x: number; y: number } | null = null;
 	// A drag ends with a click on the link, which mustn't open it.
 	let swiped = false;
@@ -83,10 +84,16 @@
 		if (e.button === 0 && !computer && (right || left)) start = { x: e.clientX, y: e.clientY };
 	}
 
-	/** Does a swipe's action; `away` slides the row off that way. If it fails (offline, say), the row comes back. */
+	/** Does a swipe's action; `away` slides the row off and collapses it. If it fails, it comes back. */
 	function run(s: Swipe, way: number) {
-		Promise.resolve(s.run()).catch(() => (dx = 0));
-		if (s.away) dx = way * li.offsetWidth;
+		Promise.resolve(s.run()).catch(() => {
+			dx = 0;
+			away = false;
+		});
+		if (s.away) {
+			dx = way * li.offsetWidth;
+			away = true;
+		}
 	}
 
 	function onpointermove(e: PointerEvent) {
@@ -147,6 +154,7 @@
 	class:unread
 	class:read={unread === false}
 	class:mouse
+	class:away
 	{onpointerenter}
 	{onpointerdown}
 	{onpointermove}
@@ -155,7 +163,29 @@
 >
 	{#if swipe}
 		<div class="under" class:left={dx < 0} class:armed={Math.abs(dx) >= THRESHOLD}>
-			{swipe.label}
+			<svg
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				{#if swipe.icon === 'read'}
+					<path d="M5 12.5l4.5 4.5L19 7.5" />
+				{:else if swipe.icon === 'unread'}
+					<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
+				{:else if swipe.icon === 'later' || swipe.icon === 'unlater'}
+					<path
+						d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1Z"
+						fill={swipe.icon === 'later' ? 'currentColor' : 'none'}
+					/>
+				{:else}
+					<path d="M3.5 4.5h17v4h-17zM5 8.5V19.5h14V8.5M10 12.5h4" />
+				{/if}
+			</svg>
+			<span>{swipe.label}</span>
 		</div>
 	{/if}
 	<a
@@ -164,7 +194,6 @@
 		rel="noopener noreferrer"
 		draggable="false"
 		class:dragging
-		class:swiping={dx !== 0}
 		style:translate="{dx}px 0"
 		{onclick}
 	>
@@ -216,15 +245,29 @@
 </li>
 
 <style>
+	/* Bleed rows edge-to-edge on mobile so swipes don't clip 16px inside the screen. */
+	:global(.list:has(> .link-row)) {
+		margin-inline: -16px;
+	}
 	li {
 		position: relative;
 		display: flex;
 		align-items: center;
+		max-height: 240px;
+		overflow: hidden;
 		/* Vertical drags scroll the page; sideways ones are swipes. */
 		touch-action: pan-y;
 		user-select: none;
 		-webkit-user-select: none;
 		-webkit-touch-callout: none;
+		transition:
+			max-height 180ms ease-out 140ms,
+			opacity 160ms ease-out 140ms;
+	}
+	li.away {
+		max-height: 0;
+		opacity: 0;
+		border-top-color: transparent;
 	}
 	a {
 		position: relative;
@@ -232,8 +275,8 @@
 		min-width: 0;
 		display: flex;
 		align-items: center;
-		gap: 16px;
-		padding: 16px 0;
+		gap: 14px;
+		padding: 14px 16px;
 		text-decoration: none;
 		background: var(--bg);
 		transition:
@@ -255,6 +298,10 @@
 		position: relative;
 		flex-shrink: 0;
 		display: flex;
+		border-radius: 4px;
+		overflow: hidden;
+		background: var(--surface);
+		box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 8%, transparent);
 	}
 	/* How far into a started video, along the thumbnail's foot. */
 	.progress {
@@ -267,34 +314,28 @@
 	/* In the corner, as on YouTube. */
 	.length {
 		position: absolute;
-		right: 3px;
-		bottom: 3px;
-		padding: 1px 4px;
-		border-radius: 3px;
-		background: rgb(0 0 0 / 0.75);
+		right: 4px;
+		bottom: 4px;
+		padding: 1px 5px;
+		border-radius: 2px;
+		background: rgb(0 0 0 / 0.78);
 		color: #fff;
-		font-size: 11px;
+		font-size: 10px;
 		font-weight: 700;
+		line-height: 1.4;
 		font-variant-numeric: tabular-nums;
 	}
 	img {
-		width: 76px;
-		aspect-ratio: 1;
+		width: 88px;
+		aspect-ratio: 16 / 10;
 		object-fit: cover;
-		background: var(--line);
-		filter: saturate(0.6);
+		background: var(--surface);
 	}
 	li.read img {
-		opacity: 0.6;
+		opacity: 0.55;
 	}
 	a.dragging {
 		transition: none;
-	}
-	/* A margin between the sliding row and the action under it. */
-	a.swiping {
-		box-shadow:
-			-12px 0 var(--bg),
-			12px 0 var(--bg);
 	}
 	/* Behind the row as it slides: what letting go will do. */
 	.under {
@@ -302,23 +343,40 @@
 		inset: 0;
 		display: flex;
 		align-items: center;
-		padding: 0 16px;
-		background: var(--line);
+		gap: 8px;
+		padding: 0 20px;
+		background: var(--surface);
 		color: var(--muted);
-		font-weight: 800;
+		font-size: 13px;
+		font-weight: 700;
+		letter-spacing: 0.3px;
+		transition:
+			background-color 0.14s ease-out,
+			color 0.14s ease-out;
+	}
+	.under svg {
+		width: 18px;
+		height: 18px;
+		flex-shrink: 0;
+		transition: scale 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
 	.under.left {
 		justify-content: flex-end;
+		flex-direction: row-reverse;
 	}
 	.under.armed {
 		background: var(--accent);
 		color: var(--on-accent);
 	}
+	.under.armed svg {
+		scale: 1.15;
+	}
 	.title {
 		font-family: var(--serif);
-		font-size: 20px;
-		font-weight: 500;
+		font-size: 19px;
+		font-weight: 450;
 		line-height: 1.25;
+		font-optical-sizing: auto;
 		display: -webkit-box;
 		-webkit-line-clamp: 3;
 		line-clamp: 3;
@@ -329,20 +387,20 @@
 	/* Read entries step back; unread ones are bold with a dot. */
 	li.read .title {
 		color: var(--muted);
-		font-weight: 500;
+		font-weight: 420;
 	}
 	.unread .title {
-		font-weight: 700;
+		font-weight: 650;
 	}
 	/* Above the title, like a newspaper's kicker. */
 	.meta {
 		order: -1;
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: 5px;
 		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.8px;
+		letter-spacing: 0.6px;
 		text-transform: uppercase;
 		color: var(--muted);
 		min-width: 0;
@@ -357,15 +415,15 @@
 	}
 	.dot {
 		flex-shrink: 0;
-		width: 8px;
-		height: 8px;
+		width: 6px;
+		height: 6px;
 		border-radius: 50%;
 		background: var(--accent);
 	}
 	.actions {
 		display: flex;
 		gap: 2px;
-		padding-right: 6px;
+		padding-right: 10px;
 	}
 	.saved {
 		color: var(--accent);
@@ -383,13 +441,21 @@
 		li {
 			padding: 0 12px;
 			background: var(--bg);
-			transition: background-color 0.15s;
+			border-radius: 4px;
+			transition:
+				background-color 0.15s,
+				max-height 180ms ease-out 140ms,
+				opacity 160ms ease-out 140ms;
 		}
 		li:hover {
 			background: color-mix(in oklab, var(--bg), var(--ink) 4%);
 		}
 		a {
+			padding: 14px 0;
 			background: inherit;
+		}
+		.actions {
+			padding-right: 0;
 		}
 		.buttons {
 			display: flex;
@@ -412,7 +478,12 @@
 			aspect-ratio: 16 / 10;
 		}
 		.title {
-			font-size: 21px;
+			font-size: 20px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		li {
+			transition: none;
 		}
 	}
 </style>

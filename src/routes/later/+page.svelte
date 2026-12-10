@@ -2,6 +2,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { enhance } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
+	import { slide } from 'svelte/transition';
 	import { act } from '#lib/act.ts';
 	import KindFilter from '#lib/components/KindFilter.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';
@@ -28,6 +29,10 @@
 	let undo = $state<{ link: Saved; at: number }>();
 	/** Links being saved from the box: shown at the top until the reload has them. */
 	let adding = $state<string[]>([]);
+	// Collapsed by default so the reading list starts near the top; opens on + or a form error.
+	// svelte-ignore state_referenced_locally
+	let showAdd = $state(!!form?.error);
+	const focusInput = (el: HTMLInputElement) => el.focus();
 	afterNavigate(() => {
 		archived.clear();
 		restored.clear();
@@ -36,9 +41,9 @@
 
 	function archive(link: Saved) {
 		const shown = (undo = { link, at: links.indexOf(link) });
-		// Hidden once the row has slid off (LinkRow), unless it's done or undone by then.
+		// Hidden once the row has slid off and collapsed (LinkRow), unless it's done or undone by then.
 		let settled = false;
-		setTimeout(() => settled || restored.has(link.id) || archived.add(link.id), 200);
+		setTimeout(() => settled || restored.has(link.id) || archived.add(link.id), 340);
 		return act('?/archive', { id: link.id })
 			.then((result) => {
 				if (result.type !== 'success') throw new Error('Not archived');
@@ -84,44 +89,79 @@
 
 <main class="page">
 	<header>
-		<h1>Later</h1>
-		<div class="end">
-			<p class="muted count">
-				<span>{links.length} {links.length === 1 ? what.slice(0, -1) : what}</span>
-				{#if videoTime}<span>{videoTime} to watch</span>{/if}
-			</p>
-			<OrderPicker list="later" order={data.order} />
+		<div class="title-row">
+			<h1>Later</h1>
+			<div class="end">
+				<Button
+					variant={showAdd ? 'default' : 'ghost'}
+					size="sm"
+					type="button"
+					aria-label="Add link"
+					aria-expanded={showAdd}
+					onclick={() => (showAdd = !showAdd)}
+				>
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.4"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						{#if showAdd}
+							<path d="M18 6 6 18M6 6l12 12" />
+						{:else}
+							<path d="M12 5v14M5 12h14" />
+						{/if}
+					</svg>
+					Add
+				</Button>
+				<OrderPicker list="later" order={data.order} />
+			</div>
 		</div>
+		<p class="dateline muted">
+			<span>{links.length} {links.length === 1 ? what.slice(0, -1) : what}</span>
+			{#if videoTime}
+				<span aria-hidden="true">·</span>
+				<span>{videoTime} to watch</span>
+			{/if}
+		</p>
 	</header>
 
-	<form
-		class="add"
-		method="POST"
-		action="?/add"
-		use:enhance={({ formData, formElement }) => {
-			const url = String(formData.get('url'));
-			adding = [url, ...adding];
-			formElement.reset();
-			return async ({ update }) => {
-				await update({ reset: false });
-				adding = adding.filter((u) => u !== url);
-			};
-		}}
-	>
-		<label class="sr" for="add-url">Link to save</label>
-		<input
-			id="add-url"
-			name="url"
-			type="url"
-			inputmode="url"
-			autocomplete="off"
-			placeholder="Paste a link"
-			value={form?.url ?? ''}
-			required
-		/>
-		<Button>Save</Button>
-	</form>
-	{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
+	{#if showAdd || form?.error}
+		<div class="add-tray" transition:slide={{ duration: 160 }}>
+			<form
+				class="add"
+				method="POST"
+				action="?/add"
+				use:enhance={({ formData, formElement }) => {
+					const url = String(formData.get('url'));
+					adding = [url, ...adding];
+					formElement.reset();
+					return async ({ result, update }) => {
+						await update({ reset: false });
+						adding = adding.filter((u) => u !== url);
+						if (result.type === 'success') showAdd = false;
+					};
+				}}
+			>
+				<label class="sr" for="add-url">Link to save</label>
+				<input
+					{@attach focusInput}
+					id="add-url"
+					name="url"
+					type="url"
+					inputmode="url"
+					autocomplete="off"
+					placeholder="Paste a link"
+					value={form?.url ?? ''}
+					required
+				/>
+				<Button>Save</Button>
+			</form>
+			{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
+		</div>
+	{/if}
 
 	<KindFilter kind={data.kind} />
 
@@ -160,28 +200,43 @@
 
 {#if undo}
 	{#key undo}
-		<UndoBar message="Archived: {undo.link.title}" onundo={() => undoArchive(undo!)} />
+		<UndoBar
+			message="Archived: {undo.link.title}"
+			onundo={() => undoArchive(undo!)}
+			ondismiss={() => (undo = undefined)}
+		/>
 	{/key}
 {/if}
 
 <style>
 	header {
 		display: flex;
-		align-items: baseline;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.title-row {
+		display: flex;
+		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
 	}
 	.end {
 		display: flex;
-		align-items: baseline;
-		gap: 12px;
+		align-items: center;
+		gap: 4px;
 	}
-	.count {
+	.dateline {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.3px;
+	}
+	.add-tray {
 		display: flex;
 		flex-direction: column;
-		align-items: flex-end;
-		line-height: 1.25;
-		white-space: nowrap;
+		gap: 8px;
 	}
 	.add {
 		display: flex;
@@ -190,11 +245,17 @@
 	.add input {
 		flex: 1;
 		min-width: 0;
-		min-height: 48px;
+		min-height: 46px;
 		padding: 10px 14px;
 		border: 1.5px solid var(--field);
+		border-radius: 4px;
 		background: var(--bg);
 		font-size: 16px;
+		transition: border-color 0.15s;
+	}
+	.add input:focus {
+		outline: none;
+		border-color: var(--ink);
 	}
 	.adding {
 		opacity: 0.6;

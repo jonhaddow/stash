@@ -12,9 +12,11 @@
 </svelte:head>
 
 <main class="page">
-	<a class="back" href="/settings">‹ Settings</a>
-	<h1>Archive</h1>
-	<p class="muted">Links you’ve finished, latest first.</p>
+	<header>
+		<a class="back" href="/settings">‹ Settings</a>
+		<h1>Archive</h1>
+		<p class="muted subtitle">Links you’ve finished, latest first.</p>
+	</header>
 
 	{#if data.links.length}
 		<ul class="list">
@@ -37,3 +39,14 @@
 		<p class="muted">Nothing archived yet.</p>
 	{/if}
 </main>
+
+<style>
+	header {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.subtitle {
+		font-size: 13px;
+	}
+</style>
