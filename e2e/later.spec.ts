@@ -68,6 +68,37 @@ test('a YouTube video plays in the app', async ({ page }) => {
 	await expect(player).toBeHidden();
 });
 
+test('a video can be archived from the player bar, with Undo', async ({ page }) => {
+	await page.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ body: '' }));
+	await open(page, '/later');
+	await page.getByRole('link', { name: /^How to make bread/ }).click();
+	const player = page.getByRole('dialog', { name: 'How to make bread' });
+	await player.getByRole('button', { name: 'Archive' }).click();
+	await expect(player).toBeHidden();
+	await expect(page.getByRole('status')).toContainText('Archived: How to make bread');
+	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+	await expect(page.getByRole('link', { name: /^How to make bread/ })).toBeVisible();
+});
+
+test('searching Later and Archive filters by title or url', async ({ page }) => {
+	await open(page, '/later');
+	await page.getByRole('button', { name: 'Search Later' }).click();
+	await page.getByRole('searchbox', { name: 'Search Later' }).fill('tea');
+	await expect(page.getByRole('link', { name: /^A long read about tea/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^How to make bread/ })).toBeHidden();
+	await expect(page.getByText('1 of 3 links')).toBeVisible();
+	await page.getByRole('button', { name: 'Clear search' }).click();
+	await expect(page.getByRole('link', { name: /^How to make bread/ })).toBeVisible();
+
+	await open(page, '/archive');
+	await page.getByLabel('Search archive').fill('finished');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await expect(page).toHaveURL(/\/archive\?q=finished/);
+	await expect(page.getByRole('link', { name: /^Something finished/ })).toBeVisible();
+	await page.getByLabel('Search archive').fill('nothing-matches');
+	await expect(page.getByText(/No archived links match/)).toBeVisible();
+});
+
 test('a video resumes where it was left', async ({ page }) => {
 	// A stand-in for YouTube's embed: once the app's listening, it says it's 65 s into a 10-minute video.
 	await page.route('https://www.youtube-nocookie.com/**', (route) =>

@@ -159,17 +159,23 @@ export function listSaved(
 	{
 		kind,
 		archived = false,
-		order = 'newest'
-	}: { kind?: Kind | null; archived?: boolean; order?: LaterOrder }
+		order = 'newest',
+		query
+	}: { kind?: Kind | null; archived?: boolean; order?: LaterOrder; query?: string | null }
 ) {
 	const by = order === 'oldest' ? asc : desc;
+	const term = query?.trim();
+	const pattern = term ? `%${term.replace(/[\\%_]/g, '\\$&')}%` : null;
 	return db
 		.select()
 		.from(saved)
 		.where(
 			and(
 				archived ? isNotNull(saved.archivedAt) : isNull(saved.archivedAt),
-				kind ? eq(saved.kind, kind) : undefined
+				kind ? eq(saved.kind, kind) : undefined,
+				pattern
+					? sql`(${saved.title} like ${pattern} escape '\\' or ${saved.url} like ${pattern} escape '\\')`
+					: undefined
 			)
 		)
 		.orderBy(

@@ -175,4 +175,23 @@ describe('saveLink', () => {
 		expect(await titles('shortest')).toEqual(['Short', 'Long', 'Article', 'Unknown']);
 		expect(await titles('longest')).toEqual(['Long', 'Short', 'Article', 'Unknown']);
 	});
+
+	it('filters by query across title and url, escaping wildcards', async () => {
+		const at = '2026-10-01T00:00:00.000Z';
+		await db.insert(saved).values([
+			{
+				url: 'https://tea.example/oolong',
+				title: '100% Oolong Guide',
+				kind: 'article',
+				addedAt: at
+			},
+			{ url: 'https://bread.example/sourdough', title: 'Sourdough', kind: 'article', addedAt: at }
+		]);
+		expect((await listSaved(db, { query: '100%' })).map((s) => s.title)).toEqual([
+			'100% Oolong Guide'
+		]);
+		expect((await listSaved(db, { query: 'bread.example' })).map((s) => s.title)).toEqual([
+			'Sourdough'
+		]);
+	});
 });

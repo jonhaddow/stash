@@ -6,8 +6,22 @@
 
 	// A YouTube video playing over the list; closing it stops the video. It starts where it
 	// was left, and saves where it's got to as it plays, on closing and when the app's hidden.
-	let { id, title, url, onclose }: { id: string; title: string; url: string; onclose: () => void } =
-		$props();
+	let {
+		id,
+		title,
+		url,
+		action,
+		onclose
+	}: {
+		id: string;
+		title: string;
+		url: string;
+		/** Optional one-tap action in the player bar (Archive on Later, Save to Later on Feeds). */
+		action?: { label: string; active?: boolean; close?: boolean; run: () => void };
+		onclose: () => void;
+	} = $props();
+
+	let dialog = $state<HTMLDialogElement>();
 
 	const YOUTUBE = 'https://www.youtube-nocookie.com';
 	// Read once (the row makes a new player for each play): saving the position as the video
@@ -70,6 +84,7 @@
 
 <!-- A tap on the backdrop (the dialog itself, not its contents) closes it. -->
 <dialog
+	bind:this={dialog}
 	{@attach open}
 	aria-label={title}
 	onclose={() => {
@@ -89,10 +104,26 @@
 	></iframe>
 	<div class="bar">
 		<p>{title}</p>
-		<Button variant="secondary" href={url} target="_blank" rel="noopener noreferrer">
-			YouTube
-		</Button>
-		<form method="dialog"><Button>Close</Button></form>
+		<div class="controls">
+			{#if action}
+				<Button
+					variant={action.active ? 'secondary' : 'default'}
+					size="sm"
+					type="button"
+					onclick={() => {
+						const fn = action.run;
+						if (action.close) dialog?.close();
+						fn();
+					}}
+				>
+					{action.label}
+				</Button>
+			{/if}
+			<Button variant="secondary" size="sm" href={url} target="_blank" rel="noopener noreferrer">
+				YouTube
+			</Button>
+			<form method="dialog"><Button variant="secondary" size="sm">Close</Button></form>
+		</div>
 	</div>
 </dialog>
 
@@ -103,12 +134,33 @@
 		margin: auto;
 		padding: 0;
 		border: 0;
-		background: var(--bg);
-		color: var(--ink);
+		background: #141311;
+		color: #f1ece4;
+		color-scheme: dark;
 		overflow: hidden;
+		transition:
+			opacity 0.18s ease-out,
+			scale 0.2s ease-out;
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.85);
+		background: rgb(0 0 0 / 0.88);
+		transition: opacity 0.18s ease-out;
+	}
+	@starting-style {
+		dialog {
+			opacity: 0;
+			scale: 0.96;
+		}
+		dialog::backdrop {
+			opacity: 0;
+		}
+	}
+	@media (min-width: 640px) {
+		dialog {
+			width: min(calc(100% - 32px), 960px);
+			border-radius: 8px;
+			box-shadow: 0 24px 64px rgb(0 0 0 / 0.6);
+		}
 	}
 	iframe {
 		display: block;
@@ -119,17 +171,48 @@
 	}
 	.bar {
 		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 12px 14px;
+		background: #1c1a17;
+		border-top: 1px solid #2c2925;
+	}
+	.controls {
+		display: flex;
 		align-items: center;
+		justify-content: flex-end;
 		gap: 8px;
-		padding: 12px;
 	}
 	p {
-		flex: 1;
-		min-width: 0;
 		margin: 0;
+		font-family: var(--serif);
+		font-size: 16px;
 		font-weight: 600;
+		line-height: 1.3;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	}
+	@media (min-width: 640px) {
+		.bar {
+			flex-direction: row;
+			align-items: center;
+			gap: 14px;
+			padding: 12px 16px;
+		}
+		p {
+			flex: 1;
+			min-width: 0;
+			-webkit-line-clamp: 1;
+			line-clamp: 1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		dialog,
+		dialog::backdrop {
+			transition: none;
+		}
 	}
 </style>

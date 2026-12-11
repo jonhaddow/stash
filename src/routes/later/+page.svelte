@@ -32,7 +32,17 @@
 	// Collapsed by default so the reading list starts near the top; opens on + or a form error.
 	// svelte-ignore state_referenced_locally
 	let showAdd = $state(!!form?.error);
+	let showSearch = $state(false);
+	let query = $state('');
 	const focusInput = (el: HTMLInputElement) => el.focus();
+	const needle = $derived(query.trim().toLowerCase());
+	const visible = $derived(
+		needle
+			? links.filter(
+					(l) => l.title.toLowerCase().includes(needle) || l.url.toLowerCase().includes(needle)
+				)
+			: links
+	);
 	afterNavigate(() => {
 		archived.clear();
 		restored.clear();
@@ -101,12 +111,43 @@
 			<h1>Later</h1>
 			<div class="end">
 				<Button
+					variant={showSearch ? 'default' : 'ghost'}
+					size="sm"
+					type="button"
+					aria-label="Search Later"
+					aria-expanded={showSearch}
+					onclick={() => {
+						showSearch = !showSearch;
+						if (showSearch) showAdd = false;
+						else query = '';
+					}}
+				>
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<circle cx="11" cy="11" r="7" />
+						<path d="m20 20-3.5-3.5" />
+					</svg>
+				</Button>
+				<Button
 					variant={showAdd ? 'default' : 'ghost'}
 					size="sm"
 					type="button"
 					aria-label="Add link"
 					aria-expanded={showAdd}
-					onclick={() => (showAdd = !showAdd)}
+					onclick={() => {
+						showAdd = !showAdd;
+						if (showAdd) {
+							showSearch = false;
+							query = '';
+						}
+					}}
 				>
 					<svg
 						viewBox="0 0 24 24"
@@ -128,13 +169,46 @@
 			</div>
 		</div>
 		<p class="dateline muted">
-			<span>{links.length} {links.length === 1 ? what.slice(0, -1) : what}</span>
-			{#if videoTime}
-				<span aria-hidden="true">·</span>
-				<span>{videoTime} to watch</span>
+			{#if needle}
+				<span>
+					{visible.length} of {links.length}
+					{links.length === 1 ? what.slice(0, -1) : what}
+				</span>
+			{:else}
+				<span>{links.length} {links.length === 1 ? what.slice(0, -1) : what}</span>
+				{#if videoTime}
+					<span aria-hidden="true">·</span>
+					<span>{videoTime} to watch</span>
+				{/if}
 			{/if}
 		</p>
 	</header>
+
+	{#if showSearch}
+		<div class="search-tray" transition:slide={{ duration: 160 }}>
+			<label class="sr" for="later-search">Search Later</label>
+			<div class="search-wrap">
+				<input
+					{@attach focusInput}
+					id="later-search"
+					type="search"
+					autocomplete="off"
+					placeholder="Filter Later…"
+					bind:value={query}
+				/>
+				{#if query}
+					<button
+						type="button"
+						class="clear"
+						aria-label="Clear search"
+						onclick={() => (query = '')}
+					>
+						×
+					</button>
+				{/if}
+			</div>
+		</div>
+	{/if}
 
 	{#if showAdd}
 		<div class="add-tray" transition:slide={{ duration: 160 }}>
@@ -182,9 +256,9 @@
 		</ul>
 	{/if}
 
-	{#if links.length}
+	{#if visible.length}
 		<ul class="list">
-			{#each links as link (link.id)}
+			{#each visible as link (link.id)}
 				<LinkRow
 					url={link.url}
 					title={link.title}
@@ -200,6 +274,8 @@
 				/>
 			{/each}
 		</ul>
+	{:else if needle}
+		<p class="empty muted">No links match “{query.trim()}”.</p>
 	{:else if !adding.length}
 		<p class="empty muted">
 			Nothing to read. Share a link to Stash from any app, or save one from Feeds.
@@ -262,9 +338,44 @@
 		font-size: 16px;
 		transition: border-color 0.15s;
 	}
-	.add input:focus {
+	.add input:focus,
+	.search-wrap input:focus {
 		outline: none;
 		border-color: var(--ink);
+	}
+	.search-wrap {
+		position: relative;
+		display: flex;
+		align-items: center;
+	}
+	.search-wrap input {
+		width: 100%;
+		min-height: 44px;
+		padding: 8px 36px 8px 14px;
+		border: 1.5px solid var(--field);
+		border-radius: 4px;
+		background: var(--bg);
+		font-size: 16px;
+		transition: border-color 0.15s;
+	}
+	.search-wrap input::-webkit-search-cancel-button {
+		display: none;
+	}
+	.clear {
+		position: absolute;
+		right: 6px;
+		width: 30px;
+		height: 30px;
+		border: 0;
+		border-radius: 4px;
+		background: none;
+		color: var(--muted);
+		font-size: 18px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.clear:hover {
+		color: var(--ink);
 	}
 	.adding {
 		opacity: 0.6;
