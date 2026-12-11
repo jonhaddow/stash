@@ -360,9 +360,10 @@
 		flex-shrink: 0;
 		transition: scale 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
+	/* row-reverse flips the main axis, so flex-start aligns the icon+label to the right edge. */
 	.under.left {
-		justify-content: flex-end;
 		flex-direction: row-reverse;
+		justify-content: flex-start;
 	}
 	.under.armed {
 		background: var(--accent);
