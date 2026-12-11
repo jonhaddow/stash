@@ -67,6 +67,19 @@
 	</header>
 
 	{#if form?.added}<p class="note" role="status">Added {form.added}</p>{/if}
+	{#if form?.fetched}
+		{#if form.fetched.status === 'error'}
+			<p class="error" role="alert">
+				Couldn’t sync {form.fetched.title}: {form.fetched.error ?? 'Unknown error'}
+			</p>
+		{:else}
+			<p class="note" role="status">
+				{form.fetched.title}: {form.fetched.itemsAdded
+					? `+${form.fetched.itemsAdded} new`
+					: 'up to date'}
+			</p>
+		{/if}
+	{/if}
 
 	{#if showAdd}
 		<form

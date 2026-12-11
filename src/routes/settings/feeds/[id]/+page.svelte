@@ -60,11 +60,9 @@
 				</Button>
 			</form>
 		</header>
-		{#if form?.fetched}
+		{#if form?.fetched && form.fetched.status !== 'error'}
 			<p class="note" role="status">
-				{#if form.fetched.status === 'error'}
-					Fetch failed: {form.fetched.error ?? 'Unknown error'}
-				{:else if form.fetched.itemsAdded}
+				{#if form.fetched.itemsAdded}
 					Fetched +{form.fetched.itemsAdded} new {form.fetched.itemsAdded === 1
 						? 'entry'
 						: 'entries'}.

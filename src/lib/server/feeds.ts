@@ -393,10 +393,6 @@ export function listItems(
 		.limit(PAGE);
 }
 
-export async function hasFeeds(db: DB) {
-	return (await db.select({ id: feed.id }).from(feed).limit(1)).length > 0;
-}
-
 export async function setRead(db: DB, id: number, read: boolean, now = new Date()) {
 	await db
 		.update(item)

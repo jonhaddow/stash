@@ -12,16 +12,26 @@
 	let itemList = $state<{
 		markAll: (label: string, params: { feedId?: number; kind?: string | null }) => void;
 	}>();
-	let unreadInView = $state(0);
+	// Optimistic delta over `data`, reset automatically whenever `data` reloads.
+	let unreadDelta = $derived((void data, 0));
 
 	const totalUnread = $derived(
 		data.feedGroups.reduce((sum, g) => sum + g.feeds.reduce((s, f) => s + f.unread, 0), 0)
 	);
+	const baseUnread = $derived(
+		data.kind
+			? data.items.filter((i) => !i.readAt).length
+			: (data.activeFeed?.unread ?? totalUnread)
+	);
+	const unreadInView = $derived(Math.max(0, baseUnread + unreadDelta));
+	const capped = $derived(!!(data.kind && data.more));
 
 	function markAllRead() {
 		const label = data.activeFeed
 			? `Marked ${data.activeFeed.title} read`
-			: `Marked ${unreadInView} read`;
+			: capped
+				? 'Marked all read'
+				: `Marked ${unreadInView} read`;
 		itemList?.markAll(label, { feedId: data.activeFeed?.id, kind: data.kind });
 	}
 </script>
@@ -43,7 +53,7 @@
 			<div class="dateline">
 				<div class="dateline-left">
 					<FeedPicker groups={data.feedGroups} active={data.activeFeed} {totalUnread} />
-					<span class="muted">{unreadInView} unread</span>
+					<span class="muted">{unreadInView}{capped ? '+' : ''} unread</span>
 				</div>
 				{#if unreadInView > 0}
 					<button type="button" class="mark-all" onclick={markAllRead}>Mark all read</button>
@@ -68,7 +78,9 @@
 
 	<ItemList
 		bind:this={itemList}
-		bind:unreadInView
+		onunread={(by: number) => {
+			unreadDelta += by;
+		}}
 		items={data.items}
 		order={data.order}
 		more={data.more}

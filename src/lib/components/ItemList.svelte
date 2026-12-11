@@ -28,15 +28,15 @@
 		items: loaded,
 		order,
 		more,
-		unreadInView = $bindable(0),
+		onunread,
 		empty
 	}: {
 		items: Item[];
 		order: Order;
 		/** Where the next page starts, if there is one. */
 		more: string | null;
-		/** Live count of unread items currently shown in this list. */
-		unreadInView?: number;
+		/** Called when an entry's read state changes here (positive = more unread). */
+		onunread?: (by: number) => void;
 		/** Shown when there are none. */
 		empty: Snippet;
 	} = $props();
@@ -65,10 +65,6 @@
 	});
 	const keep = (it: Item) =>
 		kept.set(it.id, { ...it, readAt: it.readAt ?? new Date().toISOString() });
-
-	$effect(() => {
-		unreadInView = items.filter(isUnread).length;
-	});
 
 	const changeUnread = getUnreadChange();
 
@@ -134,7 +130,11 @@
 
 	/** Read or unread on screen only (the server does it with the action). */
 	function setReadHere(it: Item, read: boolean) {
-		if (isUnread(it) === read) changeUnread(read ? -1 : 1);
+		if (isUnread(it) === read) {
+			const delta = read ? -1 : 1;
+			changeUnread(delta);
+			onunread?.(delta);
+		}
 		readNow.set(it.id, read);
 	}
 
@@ -146,19 +146,16 @@
 		if (!target.length) return;
 		markingAll = true;
 		for (const it of target) {
-			readNow.set(it.id, true);
+			setReadHere(it, true);
 			keep(it);
 		}
-		changeUnread(-target.length);
 		const marking = act(actionHere('markAllRead'), {
 			feed: params.feedId ?? '',
 			kind: params.kind ?? ''
 		})
 			.then((result) => {
 				if (result.type !== 'success') throw new Error('Not marked read');
-				const ids = (result.data as { ids: number[] }).ids;
-				if (ids.length > target.length) changeUnread(-(ids.length - target.length));
-				return ids;
+				return (result.data as { ids: number[] }).ids;
 			})
 			.finally(() => (markingAll = false));
 		const shown = (undo = {
@@ -166,21 +163,16 @@
 			run: () => void undoMarkAll(target, marking)
 		});
 		marking.catch(() => {
-			for (const it of target) readNow.set(it.id, false);
-			changeUnread(target.length);
+			for (const it of target) setReadHere(it, false);
 			if (undo === shown) undo = undefined;
 		});
 	}
 
 	async function undoMarkAll(target: Item[], marking: Promise<number[]>) {
 		undo = undefined;
-		for (const it of target) readNow.set(it.id, false);
-		changeUnread(target.length);
+		for (const it of target) setReadHere(it, false);
 		const ids = await marking.catch(() => null);
-		if (ids?.length) {
-			if (ids.length > target.length) changeUnread(ids.length - target.length);
-			await act(actionHere('undoMarkAllRead'), { ids: ids.join(',') });
-		}
+		if (ids?.length) await act(actionHere('undoMarkAllRead'), { ids: ids.join(',') });
 	}
 
 	/** A form action on this page's URL, keeping its filters ("?/name" alone would drop them). */
