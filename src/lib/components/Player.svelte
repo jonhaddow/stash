@@ -129,6 +129,8 @@
 
 <style>
 	dialog {
+		--surface: #2b2824;
+		--line: #3a3630;
 		width: min(100%, 960px);
 		max-width: none;
 		margin: auto;
@@ -174,7 +176,7 @@
 		flex-direction: column;
 		gap: 10px;
 		padding: 12px 14px;
-		background: #1c1a17;
+		background: #141311;
 		border-top: 1px solid #2c2925;
 	}
 	.controls {

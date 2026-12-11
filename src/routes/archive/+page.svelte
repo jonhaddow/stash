@@ -10,8 +10,9 @@
 	let q = $derived(data.q);
 
 	const needle = $derived(q.trim().toLowerCase());
+	// Client-filter only over the full (unqueried) list; once `?q=` is active, submitting updates it.
 	const links = $derived(
-		needle
+		!data.q && needle
 			? data.links.filter(
 					(l) => l.title.toLowerCase().includes(needle) || l.url.toLowerCase().includes(needle)
 				)
@@ -59,7 +60,7 @@
 				placeholder="Search archive"
 				bind:value={q}
 			/>
-			{#if q}
+			{#if q || data.q}
 				<button type="button" class="clear" aria-label="Clear search" onclick={clear}>×</button>
 			{/if}
 		</div>
@@ -83,8 +84,8 @@
 				</LinkRow>
 			{/each}
 		</ul>
-	{:else if needle}
-		<p class="empty muted">No archived links match “{q.trim()}”.</p>
+	{:else if data.q || needle}
+		<p class="empty muted">No archived links match “{(data.q || q).trim()}”.</p>
 	{:else}
 		<p class="empty muted">Nothing archived yet.</p>
 	{/if}
@@ -125,7 +126,7 @@
 		border: 1.5px solid var(--field);
 		border-radius: 4px;
 		background: var(--bg);
-		font-size: 15px;
+		font-size: 16px;
 		transition: border-color 0.15s;
 	}
 	input:focus {

@@ -96,6 +96,7 @@ test('searching Later and Archive filters by title or url', async ({ page }) => 
 	await expect(page).toHaveURL(/\/archive\?q=finished/);
 	await expect(page.getByRole('link', { name: /^Something finished/ })).toBeVisible();
 	await page.getByLabel('Search archive').fill('nothing-matches');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
 	await expect(page.getByText(/No archived links match/)).toBeVisible();
 });
 
