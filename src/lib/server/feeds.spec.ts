@@ -7,6 +7,8 @@ import {
 	addFeed,
 	discoverFeed,
 	listItems,
+	markAllRead,
+	markManyUnread,
 	syncDue,
 	syncFeed,
 	getFeed,
@@ -267,5 +269,33 @@ describe('imported feeds', () => {
 			['new', true],
 			['old', true]
 		]);
+	});
+});
+
+describe('markAllRead and markManyUnread', () => {
+	it('marks only matching unread entries and can undo them', async () => {
+		const f1 = await addFeed(db, 'https://a.example/feed.xml', {
+			now,
+			fetcher: fakeFetch({
+				'https://a.example/feed.xml': rss([
+					{ guid: 'a1', date: '2026-10-19T00:00:00Z' },
+					{ guid: 'a2', date: '2026-10-18T00:00:00Z' }
+				])
+			})
+		});
+		const f2 = await addFeed(db, 'https://b.example/feed.xml', {
+			now,
+			fetcher: fakeFetch({
+				'https://b.example/feed.xml': rss([{ guid: 'b1', date: '2026-10-19T00:00:00Z' }])
+			})
+		});
+
+		const ids = await markAllRead(db, { feedId: f1.id }, now);
+		expect(ids).toHaveLength(2);
+		expect(await listItems(db, { unreadOnly: true, feedId: f1.id })).toHaveLength(0);
+		expect(await listItems(db, { unreadOnly: true, feedId: f2.id })).toHaveLength(1);
+
+		await markManyUnread(db, ids);
+		expect(await listItems(db, { unreadOnly: true, feedId: f1.id })).toHaveLength(2);
 	});
 });

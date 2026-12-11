@@ -92,6 +92,35 @@ test('opening an entry marks it read', async ({ page, context }) => {
 	).toBeHidden();
 });
 
+test('filtering by feed via the feed picker and marking all read with undo', async ({ page }) => {
+	await open(page, '/');
+	await page.getByRole('button', { name: 'All feeds' }).click();
+	const picker = page.getByRole('dialog', { name: 'Filter by feed' });
+	await picker.getByRole('link', { name: /Tea Blog/ }).click();
+	await expect(picker).toBeHidden();
+	await expect(page.getByRole('link', { name: /^All about oolong/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^Sourdough in a day/ })).toBeHidden();
+
+	const mark = page.waitForResponse((r) => r.url().includes('/markAllRead'));
+	await page.getByRole('button', { name: 'Mark all read' }).click();
+	await expect(page.getByRole('status')).toContainText('Marked Tea Blog read');
+	await mark;
+
+	const undo = page.waitForResponse((r) => r.url().includes('/undoMarkAllRead'));
+	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+	await undo;
+	await expect(
+		page.getByRole('listitem').filter({ hasText: 'All about oolong' }).getByLabel('Unread')
+	).toBeVisible();
+
+	await page.getByRole('button', { name: 'Tea Blog' }).click();
+	await page
+		.getByRole('dialog', { name: 'Filter by feed' })
+		.getByRole('link', { name: /All feeds/ })
+		.click();
+	await expect(page.getByRole('link', { name: /^Sourdough in a day/ })).toBeVisible();
+});
+
 test('a feed’s page shows its sync log and entries', async ({ page }) => {
 	await open(page, '/settings/feeds');
 	await page.getByRole('link', { name: /Bread Channel/ }).click();
@@ -112,6 +141,7 @@ test('adding a feed: pick the kind first, and Reddit shows its feed as it’s se
 	page
 }) => {
 	await open(page, '/settings/feeds');
+	await page.getByRole('button', { name: '+ Add feed' }).click();
 	await expect(page.getByRole('switch', { name: 'Include Shorts' })).toBeChecked();
 	await page.getByRole('textbox').fill('veritasium');
 	await expect(page.getByRole('button', { name: 'Search' })).toBeVisible();

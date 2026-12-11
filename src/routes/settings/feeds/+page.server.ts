@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { feedType, sourceOf } from '#lib/feed-url.ts';
-import { addFeed, listFeeds } from '#lib/server/feeds.ts';
+import { addFeed, getFeed, listFeeds, syncFeed } from '#lib/server/feeds.ts';
 import { feedFromForm } from '#lib/server/feed-form.ts';
 import { workersFetch } from '#lib/server/http.ts';
 import { searchFeeds } from '#lib/server/search.ts';
@@ -51,5 +51,12 @@ export const actions: Actions = {
 		} catch (e) {
 			return fail(400, { error: e instanceof Error ? e.message : 'Search failed', url: q, type });
 		}
+	},
+	fetch: async ({ request, locals }) => {
+		const id = Number((await request.formData()).get('id'));
+		const f = await getFeed(locals.db, id);
+		if (!f) return fail(404, { error: 'No such feed' });
+		const result = await syncFeed(locals.db, f);
+		return { fetched: { id: f.id, title: f.title, ...result } };
 	}
 };
