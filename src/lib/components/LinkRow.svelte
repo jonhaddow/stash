@@ -240,7 +240,21 @@
 	{/if}
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	{#if playing && video}
-		<Player id={video} {title} {url} onclose={() => (playing = false)} />
+		<Player
+			id={video}
+			{title}
+			{url}
+			action={right?.icon === 'archive'
+				? { label: 'Archive', close: true, run: () => run(right, 1) }
+				: left && (left.icon === 'later' || left.icon === 'unlater')
+					? {
+							label: left.icon === 'later' ? 'Save to Later' : 'In Later',
+							active: left.icon === 'unlater',
+							run: () => run(left, -1)
+						}
+					: undefined}
+			onclose={() => (playing = false)}
+		/>
 	{/if}
 </li>
 
