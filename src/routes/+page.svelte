@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import FeedPicker from '#lib/components/FeedPicker.svelte';
 	import ItemList from '#lib/components/ItemList.svelte';
 	import KindFilter from '#lib/components/KindFilter.svelte';
 	import OrderPicker from '#lib/components/OrderPicker.svelte';
@@ -7,19 +8,58 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	let itemList = $state<{
+		markAll: (label: string, params: { feedId?: number; kind?: string | null }) => void;
+	}>();
+	// Optimistic delta over `data`, reset automatically whenever `data` reloads.
+	let unreadDelta = $derived((void data, 0));
+
+	const totalUnread = $derived(
+		data.feedGroups.reduce((sum, g) => sum + g.feeds.reduce((s, f) => s + f.unread, 0), 0)
+	);
+	const baseUnread = $derived(
+		data.kind
+			? data.items.filter((i) => !i.readAt).length
+			: (data.activeFeed?.unread ?? totalUnread)
+	);
+	const unreadInView = $derived(Math.max(0, baseUnread + unreadDelta));
+	const capped = $derived(!!(data.kind && data.more));
+
+	function markAllRead() {
+		const label = data.activeFeed
+			? `Marked ${data.activeFeed.title} read`
+			: capped
+				? 'Marked all read'
+				: `Marked ${unreadInView} read`;
+		itemList?.markAll(label, { feedId: data.activeFeed?.id, kind: data.kind });
+	}
 </script>
 
 <svelte:head>
-	<title>Feeds · Stash</title>
+	<title>{data.activeFeed ? `${data.activeFeed.title} · ` : ''}Feeds · Stash</title>
 </svelte:head>
 
 <main class="page">
 	<header>
-		<h1>Feeds</h1>
-		<div class="end">
-			<Button variant="ghost" size="sm" href="/settings/feeds">Manage</Button>
-			<OrderPicker list="feeds" order={data.order} />
+		<div class="title-row">
+			<h1>Feeds</h1>
+			<div class="end">
+				<Button variant="ghost" size="sm" href="/settings/feeds">Manage</Button>
+				<OrderPicker list="feeds" order={data.order} />
+			</div>
 		</div>
+		{#if data.hasFeeds}
+			<div class="dateline">
+				<div class="dateline-left">
+					<FeedPicker groups={data.feedGroups} active={data.activeFeed} {totalUnread} />
+					<span class="muted">{unreadInView}{capped ? '+' : ''} unread</span>
+				</div>
+				{#if unreadInView > 0}
+					<button type="button" class="mark-all" onclick={markAllRead}>Mark all read</button>
+				{/if}
+			</div>
+		{/if}
 	</header>
 
 	<div class="filters">
@@ -36,7 +76,15 @@
 		</a>
 	</div>
 
-	<ItemList items={data.items} order={data.order} more={data.more}>
+	<ItemList
+		bind:this={itemList}
+		onunread={(by: number) => {
+			unreadDelta += by;
+		}}
+		items={data.items}
+		order={data.order}
+		more={data.more}
+	>
 		{#snippet empty()}
 			{#if data.paged}
 				<p class="empty muted">No more entries.</p>
@@ -54,6 +102,11 @@
 <style>
 	header {
 		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.title-row {
+		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
@@ -62,6 +115,34 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
+	}
+	.dateline {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.dateline-left {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+	.mark-all {
+		border: 0;
+		background: none;
+		padding: 4px 0;
+		color: var(--accent);
+		font-size: 12px;
+		font-weight: 700;
+		cursor: pointer;
+		white-space: nowrap;
+		transition: opacity 0.1s;
+	}
+	.mark-all:active {
+		opacity: 0.6;
 	}
 	.filters {
 		display: flex;

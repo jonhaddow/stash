@@ -28,12 +28,15 @@
 		items: loaded,
 		order,
 		more,
+		onunread,
 		empty
 	}: {
 		items: Item[];
 		order: Order;
 		/** Where the next page starts, if there is one. */
 		more: string | null;
+		/** Called when an entry's read state changes here (positive = more unread). */
+		onunread?: (by: number) => void;
 		/** Shown when there are none. */
 		empty: Snippet;
 	} = $props();
@@ -45,7 +48,12 @@
 	// Entries read here stay in the list (the unread one reloads without them) until it's
 	// refreshed or its filters change.
 	const kept = new SvelteMap<number, Item>();
-	afterNavigate(() => kept.clear());
+	afterNavigate(() => {
+		kept.clear();
+		readNow.clear();
+		savedNow.clear();
+		undo = undefined;
+	});
 	const items = $derived.by(() => {
 		const ids = new Set(loaded.map((it) => it.id));
 		const gone = [...kept.values()].filter((it) => !ids.has(it.id));
@@ -122,8 +130,49 @@
 
 	/** Read or unread on screen only (the server does it with the action). */
 	function setReadHere(it: Item, read: boolean) {
-		if (isUnread(it) === read) changeUnread(read ? -1 : 1);
+		if (isUnread(it) === read) {
+			const delta = read ? -1 : 1;
+			changeUnread(delta);
+			onunread?.(delta);
+		}
 		readNow.set(it.id, read);
+	}
+
+	/** Marks every unread item matching the active view as read, with Undo. */
+	let markingAll = false;
+	export function markAll(label: string, params: { feedId?: number; kind?: string | null }) {
+		if (markingAll) return;
+		const target = items.filter(isUnread);
+		if (!target.length) return;
+		markingAll = true;
+		for (const it of target) {
+			setReadHere(it, true);
+			keep(it);
+		}
+		const marking = act(actionHere('markAllRead'), {
+			feed: params.feedId ?? '',
+			kind: params.kind ?? ''
+		})
+			.then((result) => {
+				if (result.type !== 'success') throw new Error('Not marked read');
+				return (result.data as { ids: number[] }).ids;
+			})
+			.finally(() => (markingAll = false));
+		const shown = (undo = {
+			message: label,
+			run: () => void undoMarkAll(target, marking)
+		});
+		marking.catch(() => {
+			for (const it of target) setReadHere(it, false);
+			if (undo === shown) undo = undefined;
+		});
+	}
+
+	async function undoMarkAll(target: Item[], marking: Promise<number[]>) {
+		undo = undefined;
+		for (const it of target) setReadHere(it, false);
+		const ids = await marking.catch(() => null);
+		if (ids?.length) await act(actionHere('undoMarkAllRead'), { ids: ids.join(',') });
 	}
 
 	/** A form action on this page's URL, keeping its filters ("?/name" alone would drop them). */

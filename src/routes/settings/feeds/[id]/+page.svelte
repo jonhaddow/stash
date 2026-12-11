@@ -12,6 +12,8 @@
 	const f = $derived(data.feed);
 	const reddit = $derived(asSubreddit(f.url));
 	const youtube = $derived(asChannelFeed(f.url));
+	let fetching = $state(false);
+	let confirmingDelete = $state(false);
 
 	const STATUS = { ok: 'OK', 'not-modified': 'No change', error: 'Failed' } as const;
 </script>
@@ -42,10 +44,33 @@
 	<section class="group">
 		<header>
 			<h2>Sync log</h2>
-			<form method="POST" action="?/fetch" use:enhance>
-				<Button variant="secondary" size="sm">Fetch now</Button>
+			<form
+				method="POST"
+				action="?/fetch"
+				use:enhance={() => {
+					fetching = true;
+					return async ({ update }) => {
+						await update();
+						fetching = false;
+					};
+				}}
+			>
+				<Button variant="secondary" size="sm" disabled={fetching}>
+					{fetching ? 'Fetching…' : 'Fetch now'}
+				</Button>
 			</form>
 		</header>
+		{#if form?.fetched && form.fetched.status !== 'error'}
+			<p class="note" role="status">
+				{#if form.fetched.itemsAdded}
+					Fetched +{form.fetched.itemsAdded} new {form.fetched.itemsAdded === 1
+						? 'entry'
+						: 'entries'}.
+				{:else}
+					Up to date — no new entries.
+				{/if}
+			</p>
+		{/if}
 		{#if f.lastError}<p class="error">{f.lastError}</p>{/if}
 		{#if data.log.length}
 			<ul class="list log">
@@ -76,15 +101,33 @@
 		</ItemList>
 	</section>
 
-	<form
-		method="POST"
-		action="?/delete"
-		use:enhance={({ cancel }) => {
-			if (!confirm(`Remove ${f.title} and all its entries?`)) cancel();
-		}}
-	>
-		<Button variant="destructive" class="w-full">Remove this feed</Button>
-	</form>
+	{#if confirmingDelete}
+		<div class="confirm-delete">
+			<p>Remove <strong>{f.title}</strong> and all its entries?</p>
+			<div class="confirm-actions">
+				<Button
+					variant="secondary"
+					size="sm"
+					type="button"
+					onclick={() => (confirmingDelete = false)}
+				>
+					Cancel
+				</Button>
+				<form method="POST" action="?/delete" use:enhance>
+					<Button variant="destructive" size="sm">Remove</Button>
+				</form>
+			</div>
+		</div>
+	{:else}
+		<Button
+			variant="destructive"
+			class="w-full"
+			type="button"
+			onclick={() => (confirmingDelete = true)}
+		>
+			Remove this feed
+		</Button>
+	{/if}
 </main>
 
 <style>
@@ -133,5 +176,20 @@
 	}
 	.ms {
 		flex-shrink: 0;
+	}
+	.confirm-delete {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 14px;
+		border-radius: 6px;
+		background: var(--alert-bg);
+		color: var(--alert-ink);
+		font-size: 14px;
+	}
+	.confirm-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
 	}
 </style>

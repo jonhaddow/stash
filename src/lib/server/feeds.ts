@@ -393,15 +393,41 @@ export function listItems(
 		.limit(PAGE);
 }
 
-export async function hasFeeds(db: DB) {
-	return (await db.select({ id: feed.id }).from(feed).limit(1)).length > 0;
-}
-
 export async function setRead(db: DB, id: number, read: boolean, now = new Date()) {
 	await db
 		.update(item)
 		.set({ readAt: read ? now.toISOString() : null })
 		.where(eq(item.id, id));
+}
+
+/** Marks every unread entry matching the filter as read, returning the IDs changed (for Undo). */
+export async function markAllRead(
+	db: DB,
+	filter: { feedId?: number; kind?: Kind | null },
+	now = new Date()
+) {
+	const rows = await db
+		.update(item)
+		.set({ readAt: now.toISOString() })
+		.where(
+			and(
+				isNull(item.readAt),
+				filter.feedId !== undefined ? eq(item.feedId, filter.feedId) : undefined,
+				ofKind(filter.kind)
+			)
+		)
+		.returning({ id: item.id });
+	return rows.map((r) => r.id);
+}
+
+/** Marks a list of entries unread again (undo of Mark all read); chunked for D1's bind limit. */
+export async function markManyUnread(db: DB, ids: number[]) {
+	for (let i = 0; i < ids.length; i += 90) {
+		await db
+			.update(item)
+			.set({ readAt: null })
+			.where(inArray(item.id, ids.slice(i, i + 90)));
+	}
 }
 
 export async function getItem(db: DB, id: number) {
