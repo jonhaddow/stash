@@ -68,12 +68,14 @@ describe('discoverFeed', () => {
 		const feed = 'https://buttondown.com/hacker-newsletter/rss';
 		const fetcher = fakeFetch({
 			[page]: '<link rel="alternate" type="application/rss+xml" href="/hacker-newsletter/rss">',
-			[feed]: `<rss version="2.0"><channel><title>Hacker Newsletter</title><item><pubDate>Mon, 19 Oct 2026 12:00:00 +0000</pubDate><description>&lt;a href=&quot;https://a.example/?utm_source=hackernewsletter&quot; title=&quot;Votes: 100 Comments: 20&quot;&gt;First&lt;/a&gt;&lt;a href=&quot;https://b.example/&quot; title=&quot;sponsor&quot;&gt;Ad&lt;/a&gt;</description></item></channel></rss>`
+			[feed]: `<rss version="2.0"><channel><title>Hacker Newsletter</title><item><pubDate>Mon, 19 Oct 2026 12:00:00 +0000</pubDate><description>&lt;p&gt;&lt;a href=&quot;https://a.example/?utm_source=hackernewsletter&quot; title=&quot;Votes: 100 Comments: 20&quot;&gt;First&lt;/a&gt; &lt;a href=&quot;http://news.ycombinator.com/item?id=12345&amp;utm_term=comment&quot;&gt;comments&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://b.example/&quot; title=&quot;sponsor&quot;&gt;Ad&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>`
 		});
 		const f = await addFeed(db, page, { now, fetcher });
 		expect(f.url).toBe(feed);
 		const items = await listItems(db, {});
-		expect(items.map((i) => [i.title, i.url])).toEqual([['First', 'https://a.example/']]);
+		expect(items.map((i) => [i.title, i.url])).toEqual([
+			['First', 'https://news.ycombinator.com/item?id=12345']
+		]);
 	});
 });
 

@@ -13,7 +13,8 @@ const issueHtml = `<!DOCTYPE html><html><body>
 <h2><span>#</span>Classifieds</h2>
 <p><a href="https://ad.example/?utm_source=hnn" title="ad.example">Buy my SaaS</a></p>
 <h2><span>#</span>Watching</h2>
-<p><a href="https://www.youtube.com/watch?v=1Lka-hNXP74&amp;utm_source=hackernewsletter&amp;utm_term=watching" title="Votes: 300 Comments: 50">Rtings TV test</a></p>
+<p><a href="https://www.youtube.com/watch?v=1Lka-hNXP74&amp;utm_source=hackernewsletter&amp;utm_term=watching" title="Votes: 300 Comments: 50">Rtings TV test</a> <a href="http://news.ycombinator.com/item?id=50912948&amp;utm_term=comment">comments&rarr;</a></p>
+<p><a href="https://no-comments.example/post?utm_source=hackernewsletter" title="Votes: 42 Comments: 0">No comments link</a></p>
 <p>You're among 68,914 others. <a href="https://buttondown.com/unsubscribe">Unsubscribe</a></p>
 </body></html>`;
 
@@ -21,7 +22,7 @@ const FEED = `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0"><channel><title>Hacker Newsletter</title>
 <item><title>Hacker Newsletter #822</title><pubDate>Fri, 18 Dec 2026 12:00:00 +0000</pubDate><description>${escape(issueHtml)}</description></item>
 <item><title>Hacker Newsletter #821</title><pubDate>Fri, 11 Dec 2026 12:00:00 +0000</pubDate><description>${escape(
-	`<p><a href="https://github.com/lostfnm/hotd0g?utm_source=hackernewsletter" title="Votes: 10 Comments: 2">Duplicate link</a></p>
+	`<p><a href="https://github.com/lostfnm/hotd0g?utm_source=hackernewsletter" title="Votes: 10 Comments: 2">Duplicate link</a> <a href="http://news.ycombinator.com/item?id=50906571&amp;utm_term=comment">comments&rarr;</a></p>
 <p><a href="https://example.org/older?ref=hn&amp;gclid=xyz" title="Votes: 99 Comments: 12">Older story</a></p>`
 )}</description></item>
 <item><title>Truncated #820</title><description>&lt;p&gt;&lt;a href=&quot;https://cut.example/&quot; title=&quot;Votes: 1&quot;&gt;Cut off`;
@@ -38,14 +39,14 @@ describe('isHackerNewsletter', () => {
 });
 
 describe('parseHackerNewsletter', () => {
-	it('unpacks entries, strips tracking, skips ads/comments/dups, keeps order and ignores truncated tail', () => {
+	it('prefers the HN item URL, falls back to the article URL, skips ads/dups, and keeps order', () => {
 		const parsed = parseHackerNewsletter(FEED);
 		expect(parsed.title).toBe('Hacker Newsletter');
 		expect(parsed.siteUrl).toBe('https://buttondown.com/hacker-newsletter');
 		expect(parsed.items).toEqual([
 			{
-				guid: 'https://github.com/lostfnm/hotd0g',
-				url: 'https://github.com/lostfnm/hotd0g',
+				guid: 'https://news.ycombinator.com/item?id=50906571',
+				url: 'https://news.ycombinator.com/item?id=50906571',
 				title: 'iOS zero-day & more',
 				publishedAt: '2026-12-18T12:00:00.000Z',
 				image: null
@@ -58,10 +59,17 @@ describe('parseHackerNewsletter', () => {
 				image: null
 			},
 			{
-				guid: 'https://www.youtube.com/watch?v=1Lka-hNXP74',
-				url: 'https://www.youtube.com/watch?v=1Lka-hNXP74',
+				guid: 'https://news.ycombinator.com/item?id=50912948',
+				url: 'https://news.ycombinator.com/item?id=50912948',
 				title: 'Rtings TV test',
 				publishedAt: '2026-12-18T11:59:58.000Z',
+				image: null
+			},
+			{
+				guid: 'https://no-comments.example/post',
+				url: 'https://no-comments.example/post',
+				title: 'No comments link',
+				publishedAt: '2026-12-18T11:59:57.000Z',
 				image: null
 			},
 			{
