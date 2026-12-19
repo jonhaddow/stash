@@ -7,7 +7,7 @@ Jon's read-it-later app and feed reader, replacing Readkit (with Instapaper and 
 - Names in the code: a link in Later is a `saved` row (archived ones have `archivedAt`); a feed entry is an `item`.
 - Feeds are parsed with regexes (`parse.ts`), not an XML library, to stay inside the Workers CPU limit.
 - Subreddit `.rss` links go through Reddit's signed-in API (`reddit.ts`; secrets from 1Password's "Reddit API") and come back as Atom.
-- Hacker Newsletter's RSS (`buttondown.com/hacker-newsletter/rss`) puts a whole issue's HTML in each `<item>`; `hacker-newsletter.ts` reads the first 250 KB and unpacks the `title="Votes: ..."` entries (skipping sponsors and classifieds).
+- Hacker Newsletter's RSS (`buttondown.com/hacker-newsletter/rss`) puts a whole issue's HTML in each `<item>`; `hacker-newsletter.ts` reads the first 250 KB and unpacks the `title="Votes: ..."` entries as their HN item URLs (skipping sponsors and classifieds).
 - The add box (Settings → Feeds) starts with YouTube, Reddit or RSS. A name searches YouTube (`YOUTUBE_API_KEY`) or Feedly; a subreddit can be a bare name. Reddit options and YouTube Shorts are kept in the feed URL (`feed-url.ts`). Saving a YouTube link to Later uses the same key for its title, image and length (YouTube often refuses Workers its pages).
 - Swipes, Undo and Later's Save box change the screen straight away and put it back if the server fails (`ItemList.svelte`, `later/+page.svelte`); the Undo bar is client state, not the action's result. Tapping a tab lights it at once, and its skeleton (`Skeleton.svelte`) shows if its data takes over 100ms.
 - After each sync, a push sends the unread count for the app icon's badge.

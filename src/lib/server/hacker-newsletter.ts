@@ -1,7 +1,8 @@
 // Hacker Newsletter's RSS feed (Buttondown) puts a whole weekly issue's HTML in
-// each <item>. This unpacks each issue into individual entries so every link is a
-// normal feed item. Sponsors, classifieds and footer links are skipped: only real
-// HN entries carry `title="Votes: N ..."`.
+// each <item>. This unpacks each issue into individual entries pointing at the HN
+// thread (falling back to the article URL if there's no comments link), so they
+// open in Hack on the phone. Sponsors, classifieds and footer links are skipped:
+// only real HN entries carry `title="Votes: N ..."`.
 import { TRACKING } from './saved.ts';
 import {
 	decodeEntities,
@@ -19,6 +20,7 @@ export const HN_MAX_BYTES = 250_000;
 const SITE_URL = 'https://buttondown.com/hacker-newsletter';
 const TITLE_VOTES_RE = /\btitle\s*=\s*(?:"Votes:\s*\d|'Votes:\s*\d)/i;
 const HREF_RE = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
+const HN_ITEM_RE = /https?:\/\/news\.ycombinator\.com\/item\?id=(\d+)/i;
 
 /** Whether a feed URL is Hacker Newsletter's Buttondown RSS feed. */
 export function isHackerNewsletter(url: string) {
@@ -82,18 +84,25 @@ export function parseHackerNewsletter(xml: string): ParsedFeed {
 				if (TITLE_VOTES_RE.test(attrs)) {
 					const hrefMatch = HREF_RE.exec(attrs);
 					const href = hrefMatch ? text(hrefMatch[1] ?? hrefMatch[2]) : null;
-					const url = href ? cleanEntryUrl(href) : null;
-					if (url && !seen.has(url)) {
-						seen.add(url);
-						const inner = decodeEntities(desc.slice(tagEnd + 4, closeStart));
-						items.push({
-							guid: url,
-							url,
-							title: text(inner) || url,
-							publishedAt: new Date(baseTime - idx * 1000).toISOString(),
-							image: null
-						});
-						idx++;
+					const articleUrl = href ? cleanEntryUrl(href) : null;
+					if (articleUrl) {
+						// Prefer the HN item URL (already on self-posts, else in the trailing comments link).
+						const paraEnd = desc.indexOf('&lt;/p&gt;', closeStart + 10);
+						const after = desc.slice(closeStart + 10, paraEnd === -1 ? desc.length : paraEnd);
+						const hnId = (HN_ITEM_RE.exec(articleUrl) ?? HN_ITEM_RE.exec(after))?.[1];
+						const url = hnId ? `https://news.ycombinator.com/item?id=${hnId}` : articleUrl;
+						if (!seen.has(url)) {
+							seen.add(url);
+							const inner = decodeEntities(desc.slice(tagEnd + 4, closeStart));
+							items.push({
+								guid: url,
+								url,
+								title: text(inner) || url,
+								publishedAt: new Date(baseTime - idx * 1000).toISOString(),
+								image: null
+							});
+							idx++;
+						}
 					}
 				}
 			}
