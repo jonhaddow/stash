@@ -3,7 +3,15 @@
 // normal feed item. Sponsors, classifieds and footer links are skipped: only real
 // HN entries carry `title="Votes: N ..."`.
 import { TRACKING } from './saved.ts';
-import { first, isoDate, looksLikeFeed, text, type ParsedFeed, type ParsedItem } from './parse.ts';
+import {
+	decodeEntities,
+	first,
+	isoDate,
+	looksLikeFeed,
+	text,
+	type ParsedFeed,
+	type ParsedItem
+} from './parse.ts';
 
 /** Enough of the feed for ~3 weekly issues (~3 ms CPU); the full feed is 30 issues, >2 MB. */
 export const HN_MAX_BYTES = 250_000;
@@ -20,23 +28,6 @@ export function isHackerNewsletter(url: string) {
 		(u.hostname === 'buttondown.com' || u.hostname === 'buttondown.email') &&
 		/^\/hacker-newsletter\/rss\/?$/.test(u.pathname)
 	);
-}
-
-const XML_ENTITIES: Record<string, string> = {
-	amp: '&',
-	lt: '<',
-	gt: '>',
-	quot: '"',
-	apos: "'"
-};
-
-/** One pass of XML unescaping, so `&amp;lt;` stays `&lt;` instead of double-decoding. */
-function unescapeXml(raw: string) {
-	return raw.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e: string) => {
-		if (e[0] !== '#') return XML_ENTITIES[e.toLowerCase()] ?? m;
-		const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1));
-		return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
-	});
 }
 
 function cleanEntryUrl(raw: string) {
@@ -77,29 +68,24 @@ export function parseHackerNewsletter(xml: string): ParsedFeed {
 		const published = isoDate(first(block, 'pubDate') ?? first(block, 'dc:date'));
 		const baseTime = published ? Date.parse(published) : now;
 
-		// Buttondown serves escaped HTML in <description>; handle raw CDATA too.
-		const escaped = !desc.trimStart().startsWith('<![CDATA[') && desc.includes('&lt;a ');
-		const open = escaped ? '&lt;a ' : '<a ';
-		const gt = escaped ? '&gt;' : '>';
-		const close = escaped ? '&lt;/a&gt;' : '</a>';
+		// Buttondown serves XML-escaped HTML in <description>.
 		let a = 0;
 		let idx = 0;
-		while ((a = desc.indexOf(open, a)) !== -1) {
-			const tagEnd = desc.indexOf(gt, a + open.length);
+		while ((a = desc.indexOf('&lt;a ', a)) !== -1) {
+			const tagEnd = desc.indexOf('&gt;', a + 6);
 			if (tagEnd === -1) break;
-			const closeStart = desc.indexOf(close, tagEnd + gt.length);
+			const closeStart = desc.indexOf('&lt;/a&gt;', tagEnd + 4);
 			if (closeStart === -1) break;
-			const rawAttrs = desc.slice(a + open.length, tagEnd);
+			const rawAttrs = desc.slice(a + 6, tagEnd);
 			if (rawAttrs.includes('Votes:')) {
-				const attrs = escaped ? unescapeXml(rawAttrs) : rawAttrs;
+				const attrs = decodeEntities(rawAttrs);
 				if (TITLE_VOTES_RE.test(attrs)) {
 					const hrefMatch = HREF_RE.exec(attrs);
 					const href = hrefMatch ? text(hrefMatch[1] ?? hrefMatch[2]) : null;
 					const url = href ? cleanEntryUrl(href) : null;
 					if (url && !seen.has(url)) {
 						seen.add(url);
-						const rawInner = desc.slice(tagEnd + gt.length, closeStart);
-						const inner = escaped ? unescapeXml(rawInner) : rawInner;
+						const inner = decodeEntities(desc.slice(tagEnd + 4, closeStart));
 						items.push({
 							guid: url,
 							url,
@@ -111,7 +97,7 @@ export function parseHackerNewsletter(xml: string): ParsedFeed {
 					}
 				}
 			}
-			a = closeStart + close.length;
+			a = closeStart + 10;
 		}
 	}
 	return { title: 'Hacker Newsletter', siteUrl: SITE_URL, items };

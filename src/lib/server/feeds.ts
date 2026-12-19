@@ -50,14 +50,19 @@ export async function discoverFeed(
 	const url = knownFeed(input) ?? input;
 	const res = await get(fetcher, url);
 	if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}`);
-	const body = await readFeed(res, url);
-	if (looksLikeFeed(body)) return { url: res.url || url, parsed: parseForFeed(body, url) };
+	const finalUrl = res.url || url;
+	const body = await readFeed(res, finalUrl);
+	if (looksLikeFeed(body)) return { url: finalUrl, parsed: parseForFeed(body, finalUrl) };
 
-	const link = findFeedLink(body, res.url || url);
+	const link = findFeedLink(body, finalUrl);
 	if (!link) throw new Error('No feed found on that page');
 	const feedRes = await get(fetcher, link);
 	if (!feedRes.ok) throw new Error(`The feed answered ${feedRes.status}`);
-	return { url: link, parsed: parseForFeed(await readFeed(feedRes, link), link) };
+	const finalFeedUrl = feedRes.url || link;
+	return {
+		url: finalFeedUrl,
+		parsed: parseForFeed(await readFeed(feedRes, finalFeedUrl), finalFeedUrl)
+	};
 }
 
 // ---- Feeds ----

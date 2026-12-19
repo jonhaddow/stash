@@ -20,16 +20,18 @@ const ENTITIES: Record<string, string> = {
 	nbsp: ' '
 };
 
+/** XML/HTML entity decoding (named and numeric) in one pass. */
+export function decodeEntities(raw: string) {
+	return raw.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+		if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? m;
+		const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1));
+		return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
+	});
+}
+
 /** Text with CDATA unwrapped, tags dropped, entities decoded and space collapsed. */
 export function text(raw: string) {
-	return raw
-		.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-		.replace(/<[^>]*>/g, '')
-		.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-			if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? m;
-			const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1));
-			return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
-		})
+	return decodeEntities(raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]*>/g, ''))
 		.replace(/\s+/g, ' ')
 		.trim();
 }
