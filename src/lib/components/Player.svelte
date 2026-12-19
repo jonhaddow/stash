@@ -129,6 +129,13 @@
 
 <style>
 	dialog {
+		/* Explicit dark tokens: iOS Safari resolves :root's light-dark() variables on :root,
+		   ignoring this element's color-scheme: dark. */
+		--bg: #141311;
+		--ink: #f1ece4;
+		--accent: #f2a25c;
+		--on-accent: #2a1505;
+		--muted: #a39a8f;
 		--surface: #2b2824;
 		--line: #3a3630;
 		width: min(100%, 960px);
@@ -136,8 +143,8 @@
 		margin: auto;
 		padding: 0;
 		border: 0;
-		background: #141311;
-		color: #f1ece4;
+		background: var(--bg);
+		color: var(--ink);
 		color-scheme: dark;
 		overflow: hidden;
 		transition:
