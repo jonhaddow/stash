@@ -22,7 +22,7 @@ export function cleanUrl(raw: unknown) {
 }
 
 /** Query params that only say where a click came from. */
-const TRACKING = /^(utm_.*|fbclid|gclid|mc_cid|mc_eid)$/i;
+export const TRACKING = /^(utm_.*|fbclid|gclid|mc_cid|mc_eid)$/i;
 
 /**
  * Where a fetch of `url` ended up, if it's a better link to keep: a newsletter's

@@ -5,7 +5,14 @@ import type { DB } from './db/index.ts';
 import { get, readText, workersFetch, type Fetch } from './http.ts';
 import { isReddit, withReddit } from './reddit.ts';
 import { asSubreddit, subredditFeed, withShorts } from '../feed-url.ts';
+import { HN_MAX_BYTES, isHackerNewsletter, parseHackerNewsletter } from './hacker-newsletter.ts';
 import { findFeedLink, looksLikeFeed, parseFeed, type ParsedFeed } from './parse.ts';
+
+const readFeed = (res: Response, url: string) =>
+	readText(res, isHackerNewsletter(url) ? HN_MAX_BYTES : undefined);
+
+const parseForFeed = (body: string, url: string) =>
+	isHackerNewsletter(url) ? parseHackerNewsletter(body) : parseFeed(body, url);
 
 /** Fetching feeds: subreddits through Reddit's API (reddit.ts), the rest directly. */
 const feedFetch = withReddit(workersFetch);
@@ -43,14 +50,14 @@ export async function discoverFeed(
 	const url = knownFeed(input) ?? input;
 	const res = await get(fetcher, url);
 	if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}`);
-	const body = await readText(res);
-	if (looksLikeFeed(body)) return { url: res.url || url, parsed: parseFeed(body, url) };
+	const body = await readFeed(res, url);
+	if (looksLikeFeed(body)) return { url: res.url || url, parsed: parseForFeed(body, url) };
 
 	const link = findFeedLink(body, res.url || url);
 	if (!link) throw new Error('No feed found on that page');
 	const feedRes = await get(fetcher, link);
 	if (!feedRes.ok) throw new Error(`The feed answered ${feedRes.status}`);
-	return { url: link, parsed: parseFeed(await readText(feedRes), link) };
+	return { url: link, parsed: parseForFeed(await readFeed(feedRes, link), link) };
 }
 
 // ---- Feeds ----
@@ -271,7 +278,7 @@ export async function syncFeed(
 				ms: Date.now() - started
 			};
 		} else {
-			const parsed = parseFeed(await readText(res), f.url);
+			const parsed = parseForFeed(await readFeed(res, f.url), f.url);
 			// Entries published before the feed was added start read: an imported feed
 			// (even if earlier fetches failed) shows only what's new since.
 			const itemsAdded = await storeItems(db, f.id, parsed, now, f.createdAt);

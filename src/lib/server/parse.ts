@@ -35,7 +35,7 @@ export function text(raw: string) {
 }
 
 /** The contents of the first <tag>, e.g. `title` matches <title> but not <media:title>. */
-function first(xml: string, tag: string) {
+export function first(xml: string, tag: string) {
 	const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i').exec(xml);
 	return m ? m[1] : null;
 }
@@ -56,7 +56,7 @@ function atomLink(xml: string) {
 	return null;
 }
 
-function isoDate(raw: string | null) {
+export function isoDate(raw: string | null) {
 	if (!raw) return null;
 	const t = Date.parse(text(raw));
 	return Number.isNaN(t) ? null : new Date(t).toISOString();
