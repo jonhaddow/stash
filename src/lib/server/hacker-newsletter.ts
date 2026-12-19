@@ -3,6 +3,7 @@
 // thread (falling back to the article URL if there's no comments link), so they
 // open in Hack on the phone. Sponsors, classifieds and footer links are skipped:
 // only real HN entries carry `title="Votes: N ..."`.
+import { hackUrl } from '../kind.ts';
 import { TRACKING } from './saved.ts';
 import {
 	decodeEntities,
@@ -88,8 +89,14 @@ export function parseHackerNewsletter(xml: string): ParsedFeed {
 					if (articleUrl) {
 						// Prefer the HN item URL (already on self-posts, else in the trailing comments link).
 						const paraEnd = desc.indexOf('&lt;/p&gt;', closeStart + 10);
-						const after = desc.slice(closeStart + 10, paraEnd === -1 ? desc.length : paraEnd);
-						const hnId = (HN_ITEM_RE.exec(articleUrl) ?? HN_ITEM_RE.exec(after))?.[1];
+						const nextVotes = desc.indexOf('Votes:', closeStart + 10);
+						const afterEnd = Math.min(
+							paraEnd === -1 ? desc.length : paraEnd,
+							nextVotes === -1 ? desc.length : nextVotes
+						);
+						const after = desc.slice(closeStart + 10, afterEnd);
+						const hnId =
+							hackUrl(articleUrl)?.replace('hack://item?id=', '') ?? HN_ITEM_RE.exec(after)?.[1];
 						const url = hnId ? `https://news.ycombinator.com/item?id=${hnId}` : articleUrl;
 						if (!seen.has(url)) {
 							seen.add(url);
