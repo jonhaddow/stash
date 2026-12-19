@@ -62,6 +62,19 @@ describe('discoverFeed', () => {
 		const fetcher = fakeFetch({ 'https://blog.example/': '<html></html>' });
 		await expect(discoverFeed('https://blog.example/', fetcher)).rejects.toThrow('No feed found');
 	});
+
+	it('unpacks Hacker Newsletter issues into individual entries', async () => {
+		const page = 'https://buttondown.com/hacker-newsletter';
+		const feed = 'https://buttondown.com/hacker-newsletter/rss';
+		const fetcher = fakeFetch({
+			[page]: '<link rel="alternate" type="application/rss+xml" href="/hacker-newsletter/rss">',
+			[feed]: `<rss version="2.0"><channel><title>Hacker Newsletter</title><item><pubDate>Mon, 19 Oct 2026 12:00:00 +0000</pubDate><description>&lt;a href=&quot;https://a.example/?utm_source=hackernewsletter&quot; title=&quot;Votes: 100 Comments: 20&quot;&gt;First&lt;/a&gt;&lt;a href=&quot;https://b.example/&quot; title=&quot;sponsor&quot;&gt;Ad&lt;/a&gt;</description></item></channel></rss>`
+		});
+		const f = await addFeed(db, page, { now, fetcher });
+		expect(f.url).toBe(feed);
+		const items = await listItems(db, {});
+		expect(items.map((i) => [i.title, i.url])).toEqual([['First', 'https://a.example/']]);
+	});
 });
 
 describe('syncing', () => {
