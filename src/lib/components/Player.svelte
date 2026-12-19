@@ -135,7 +135,6 @@
 		--ink: #f1ece4;
 		--accent: #f2a25c;
 		--on-accent: #2a1505;
-		--muted: #a39a8f;
 		--surface: #2b2824;
 		--line: #3a3630;
 		width: min(100%, 960px);
@@ -183,7 +182,6 @@
 		flex-direction: column;
 		gap: 10px;
 		padding: 12px 14px;
-		background: #141311;
 		border-top: 1px solid #2c2925;
 	}
 	.controls {
