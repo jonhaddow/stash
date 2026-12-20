@@ -14,7 +14,7 @@ import { cleanUrl } from './saved.ts';
  */
 export function feedFromForm(form: FormData) {
 	const picked = form.get('pick');
-	if (typeof picked === 'string' && picked) return picked;
+	if (typeof picked === 'string' && picked) return cleanUrl(picked);
 	const typed = String(form.get('url') ?? '').trim();
 	// A pasted Reddit link is a subreddit whatever's picked.
 	const reddit = form.get('type') === 'reddit';
