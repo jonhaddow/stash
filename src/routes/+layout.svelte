@@ -1,12 +1,6 @@
 <script lang="ts">
 	import type { LayoutProps } from './$types';
-	import {
-		afterNavigate,
-		beforeNavigate,
-		invalidateAll,
-		onNavigate,
-		snapshot
-	} from '$app/navigation';
+	import { afterNavigate, beforeNavigate, refreshAll, onNavigate, snapshot } from '$app/navigation';
 	import { navigating, page, updated } from '$app/state';
 	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -93,13 +87,10 @@
 	// Not while a dialog is open, so a reload doesn't interrupt a playing video.
 	function onVisible() {
 		if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
-		if (data.user) void invalidateAll().catch(() => {});
-		void updated
-			.check()
-			.then((changed) => {
-				if (changed) location.reload();
-			})
-			.catch(() => {});
+		if (data.user) void refreshAll();
+		void updated.check().then((changed) => {
+			if (changed) location.reload();
+		});
 	}
 
 	// The unread count on the home-screen icon too. iOS shows it only once
