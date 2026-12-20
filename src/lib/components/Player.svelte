@@ -52,7 +52,8 @@
 				YOUTUBE
 			);
 		const onmessage = (e: MessageEvent) => {
-			if (e.source !== frame.contentWindow || typeof e.data !== 'string') return;
+			if (e.origin !== YOUTUBE || e.source !== frame.contentWindow || typeof e.data !== 'string')
+				return;
 			let info: { duration?: unknown; currentTime?: unknown; playerState?: unknown } | undefined;
 			try {
 				info = (JSON.parse(e.data) as { info?: typeof info }).info;

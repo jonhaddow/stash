@@ -143,6 +143,7 @@
 										width="40"
 										height="40"
 										loading="lazy"
+										referrerpolicy="no-referrer"
 									/>{:else}<span class="icon"></span>{/if}
 								<span class="what">
 									<span class="name">{r.title}</span>

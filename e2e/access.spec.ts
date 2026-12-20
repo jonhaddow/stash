@@ -20,9 +20,9 @@ test.describe('signed out', () => {
 	});
 
 	test('the cron needs its secret, and the Shortcut its key', async ({ request }) => {
-		expect((await request.post('/sync')).status()).toBe(403);
+		expect((await request.post('/sync')).status()).toBe(404);
 		expect((await request.post('/sync', { headers: { 'x-cron-secret': 'nope' } })).status()).toBe(
-			403
+			404
 		);
 		const save = (auth?: string) =>
 			request.post('/api/save', {

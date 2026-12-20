@@ -4,10 +4,24 @@ import { syncDue } from '#lib/server/feeds.ts';
 import { pushUnread } from '#lib/server/push.ts';
 import type { RequestHandler } from './$types';
 
+/** Compares secrets without leaking where they differ (or their length) through timing. */
+async function safeEqual(a: string, b: string) {
+	const enc = new TextEncoder();
+	const [ha, hb] = await Promise.all([
+		crypto.subtle.digest('SHA-256', enc.encode(a)),
+		crypto.subtle.digest('SHA-256', enc.encode(b))
+	]);
+	const x = new Uint8Array(ha);
+	const y = new Uint8Array(hb);
+	let diff = 0;
+	for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+	return diff === 0;
+}
+
 /** The cron (worker/entry.js): fetches the feeds that are due, then updates the icon badges. */
 export const POST: RequestHandler = async ({ request, locals }) => {
-	if (!env.CRON_SECRET || request.headers.get('x-cron-secret') !== env.CRON_SECRET)
-		error(403, 'Forbidden');
+	const secret = request.headers.get('x-cron-secret') ?? '';
+	if (!env.CRON_SECRET || !(await safeEqual(secret, env.CRON_SECRET))) error(404);
 	const results = await syncDue(locals.db);
 	const pushed =
 		env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.APP_ORIGIN
