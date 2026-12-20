@@ -102,7 +102,18 @@ describe('parseFeed', () => {
 				'<content:encoded><![CDATA[<p><img src="https://a.example/c.jpg"></p>]]></content:encoded>'
 			)
 		).toBe('https://a.example/c.jpg');
+		expect(
+			rss(
+				'<description>&lt;img src="https://a.example/first.jpg"&gt;</description><content:encoded><![CDATA[<img src="https://a.example/later.jpg">]]></content:encoded>'
+			)
+		).toBe('https://a.example/first.jpg');
 		expect(rss('<media:content url="http://a.example/m.jpg" medium="image"/>')).toBeNull();
+	});
+
+	it('handles many unclosed item tags without stalling', () => {
+		const xml = `<rss><channel>${'<item><title>x'.repeat(20_000)}</channel></rss>`;
+		const feed = parseFeed(xml, 'https://a.example/feed');
+		expect(feed.items).toEqual([]);
 	});
 
 	it('refuses web pages', () => {
@@ -118,8 +129,15 @@ describe('findFeedLink', () => {
 			<link rel="alternate" type="application/rss+xml" title="RSS" href="/feed.xml"></head>`;
 		expect(findFeedLink(html, 'https://blog.example/post')).toBe('https://blog.example/feed.xml');
 	});
-	it('returns null when there is none', () => {
+	it('returns null when there is none, and skips non-http(s) feed links', () => {
 		expect(findFeedLink('<html></html>', 'https://blog.example')).toBeNull();
+		expect(
+			findFeedLink(
+				`<link rel="alternate" type="application/rss+xml" href="javascript:alert(1)">
+				<link rel="alternate" type="application/rss+xml" href="/feed.xml">`,
+				'https://blog.example'
+			)
+		).toBe('https://blog.example/feed.xml');
 	});
 });
 

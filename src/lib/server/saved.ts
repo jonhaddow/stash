@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { kindOf, youtubeId, type Kind, type LaterOrder } from '../kind.ts';
 import { saved } from './db/schema.ts';
 import type { DB } from './db/index.ts';
-import { get, readText, workersFetch, type Fetch } from './http.ts';
+import { get, isPublicHttpUrl, readText, workersFetch, type Fetch } from './http.ts';
 import { pageInfo } from './parse.ts';
 
 /** A link someone typed or shared, as a full http(s) URL, or null. */
@@ -12,8 +12,7 @@ export function cleanUrl(raw: unknown) {
 	const found = /https?:\/\/\S+/i.exec(raw.trim())?.[0] ?? raw.trim();
 	try {
 		const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(found) ? found : `https://${found}`);
-		if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-		if (!url.hostname.includes('.')) return null;
+		if (!isPublicHttpUrl(url.href)) return null;
 		url.hash = '';
 		return url.href;
 	} catch {

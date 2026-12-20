@@ -112,6 +112,31 @@ async function vapid(endpoint: string, keys: VapidKeys, now: Date) {
 	return `vapid t=${unsigned}.${b64url(new Uint8Array(signature))}, k=${keys.publicKey}`;
 }
 
+/** Push services Apple, Google, Mozilla and Microsoft use; anything else is refused. */
+const PUSH_HOSTS = [
+	/\.push\.apple\.com$/,
+	/^fcm\.googleapis\.com$/,
+	/\.push\.services\.mozilla\.com$/,
+	/\.notify\.windows\.com$/
+];
+
+const PUSH_TIMEOUT_MS = 10_000;
+
+export function validPushEndpoint(endpoint: unknown): endpoint is string {
+	if (typeof endpoint !== 'string') return false;
+	try {
+		const url = new URL(endpoint);
+		return (
+			url.protocol === 'https:' &&
+			!url.username &&
+			!url.password &&
+			PUSH_HOSTS.some((h) => h.test(url.hostname))
+		);
+	} catch {
+		return false;
+	}
+}
+
 /** Sends one message. Returns the push service's status (404 or 410: the subscription is gone). */
 export async function send(
 	sub: Subscription,
@@ -120,6 +145,7 @@ export async function send(
 	fetcher: Fetch = workersFetch,
 	now = new Date()
 ) {
+	if (!validPushEndpoint(sub.endpoint)) throw new Error('Invalid push endpoint');
 	const pair = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
 		'deriveBits'
 	])) as CryptoKeyPair;
@@ -140,7 +166,9 @@ export async function send(
 			// A newer count replaces one not yet delivered.
 			topic: 'unread'
 		},
-		body: await encrypt(sub, JSON.stringify(message), ephemeral, salt)
+		body: await encrypt(sub, JSON.stringify(message), ephemeral, salt),
+		redirect: 'error',
+		signal: AbortSignal.timeout(PUSH_TIMEOUT_MS)
 	});
 	return res.status;
 }
@@ -173,12 +201,16 @@ export async function pushUnread(db: DB, keys: VapidKeys, fetcher: Fetch = worke
 	const results = [];
 	for (const sub of subs) {
 		if (!unread || unread === sub.sentUnread) continue;
-		const status = await send(sub, { unread }, keys, fetcher);
-		results.push(`push: ${status}`);
-		const where = eq(pushSubscription.endpoint, sub.endpoint);
-		if (status === 404 || status === 410) await db.delete(pushSubscription).where(where);
-		else if (status < 300)
-			await db.update(pushSubscription).set({ sentUnread: unread }).where(where);
+		try {
+			const status = await send(sub, { unread }, keys, fetcher);
+			results.push(`push: ${status}`);
+			const where = eq(pushSubscription.endpoint, sub.endpoint);
+			if (status === 404 || status === 410) await db.delete(pushSubscription).where(where);
+			else if (status < 300)
+				await db.update(pushSubscription).set({ sentUnread: unread }).where(where);
+		} catch (e) {
+			results.push(`push: error (${e instanceof Error ? e.name : 'unknown'})`);
+		}
 	}
 	return results;
 }

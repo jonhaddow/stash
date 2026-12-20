@@ -4,7 +4,7 @@ import { feed, item, pushSubscription } from './db/schema.ts';
 import type { DB } from './db/index.ts';
 import type { Fetch } from './http.ts';
 import { b64url, fromB64url } from '../base64url.ts';
-import { badgeShown, encrypt, pushUnread, subscribe } from './push.ts';
+import { badgeShown, encrypt, pushUnread, subscribe, validPushEndpoint } from './push.ts';
 
 // RFC 8291, appendix A.
 const rfc = {
@@ -69,7 +69,7 @@ describe('pushUnread', () => {
 		const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
 		keys = { publicKey: b64url(raw), privateKey: jwk.d!, subject: 'https://stash.example' };
 		await subscribe(db, {
-			endpoint: 'https://push.example/a',
+			endpoint: 'https://fcm.googleapis.com/fcm/send/a',
 			p256dh: rfc.uaPublic,
 			auth: rfc.auth
 		});
@@ -95,7 +95,7 @@ describe('pushUnread', () => {
 
 	it('sends a changed count once, signed', async () => {
 		expect(await pushUnread(db, keys, fetcher)).toEqual(['push: 201']);
-		expect(sent[0].url).toBe('https://push.example/a');
+		expect(sent[0].url).toBe('https://fcm.googleapis.com/fcm/send/a');
 		expect(sent[0].headers.get('authorization')).toMatch(/^vapid t=.+\..+\..+, k=/);
 		expect(await pushUnread(db, keys, fetcher)).toEqual([]);
 		expect(sent).toHaveLength(1);
@@ -118,5 +118,31 @@ describe('pushUnread', () => {
 		expect(await pushUnread(db, keys, fetcher)).toEqual(['push: 201']);
 		await badgeShown(db, 2);
 		expect(await pushUnread(db, keys, fetcher)).toEqual([]);
+	});
+
+	it('continues past failing subscriptions without throwing', async () => {
+		await subscribe(db, {
+			endpoint: 'https://invalid.example/bad',
+			p256dh: rfc.uaPublic,
+			auth: rfc.auth
+		});
+		const results = await pushUnread(db, keys, fetcher);
+		expect(results).toHaveLength(2);
+		expect(results).toContain('push: 201');
+		expect(results.some((r) => r.startsWith('push: error'))).toBe(true);
+	});
+});
+
+describe('validPushEndpoint', () => {
+	it('allows known HTTPS push services only', () => {
+		expect(validPushEndpoint('https://fcm.googleapis.com/fcm/send/abc')).toBe(true);
+		expect(validPushEndpoint('https://web.push.apple.com/abc')).toBe(true);
+		expect(validPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/abc')).toBe(true);
+		expect(validPushEndpoint('https://wns2-db5p.notify.windows.com/w/?token=x')).toBe(true);
+		expect(validPushEndpoint('http://fcm.googleapis.com/fcm/send/abc')).toBe(false);
+		expect(validPushEndpoint('https://storage.googleapis.com/bucket')).toBe(false);
+		expect(validPushEndpoint('https://evil.example/push')).toBe(false);
+		expect(validPushEndpoint('https://user:pass@fcm.googleapis.com/x')).toBe(false);
+		expect(validPushEndpoint(null)).toBe(false);
 	});
 });

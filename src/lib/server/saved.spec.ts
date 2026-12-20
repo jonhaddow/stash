@@ -3,7 +3,7 @@ import { testDb } from './test-db.ts';
 import { saved } from './db/schema.ts';
 import type { DB } from './db/index.ts';
 import { cleanUrl, isoSeconds, listSaved, saveLink, setArchived } from './saved.ts';
-import type { Fetch } from './http.ts';
+import { get, isPublicHttpUrl, type Fetch } from './http.ts';
 
 let db: DB;
 beforeEach(async () => {
@@ -23,10 +23,43 @@ describe('cleanUrl', () => {
 		expect(cleanUrl('Look at this https://example.com/a#top')).toBe('https://example.com/a');
 		expect(cleanUrl('example.com/a')).toBe('https://example.com/a');
 	});
-	it('refuses things that aren’t web links', () => {
+	it('refuses things that aren’t public web links', () => {
 		expect(cleanUrl('javascript:alert(1)')).toBeNull();
 		expect(cleanUrl('hello')).toBeNull();
 		expect(cleanUrl(null)).toBeNull();
+		expect(cleanUrl('http://127.0.0.1/admin')).toBeNull();
+		expect(cleanUrl('http://169.254.169.254/latest/meta-data/')).toBeNull();
+		expect(cleanUrl('http://10.0.0.1/')).toBeNull();
+		expect(cleanUrl('http://192.168.1.1/')).toBeNull();
+		expect(cleanUrl('http://[::1]/')).toBeNull();
+		expect(cleanUrl('https://user:pass@example.com/')).toBeNull();
+		expect(isPublicHttpUrl('http://0x7f000001/')).toBe(false);
+		expect(isPublicHttpUrl('http://router.local/')).toBe(false);
+	});
+
+	it('blocks redirects to private addresses', async () => {
+		const fetcher: Fetch = () =>
+			Promise.resolve(
+				new Response(null, {
+					status: 302,
+					headers: { location: 'http://169.254.169.254/latest/meta-data/' }
+				})
+			);
+		await expect(get(fetcher, 'https://example.com/start')).rejects.toThrow('Blocked URL');
+	});
+
+	it('follows public redirects manually and sets res.url', async () => {
+		const fetcher: Fetch = (input) => {
+			if (String(input) === 'https://a.example/go') {
+				return Promise.resolve(
+					new Response(null, { status: 302, headers: { location: 'https://b.example/final' } })
+				);
+			}
+			return Promise.resolve(new Response('ok', { status: 200 }));
+		};
+		const res = await get(fetcher, 'https://a.example/go');
+		expect(res.ok).toBe(true);
+		expect(res.url).toBe('https://b.example/final');
 	});
 });
 
