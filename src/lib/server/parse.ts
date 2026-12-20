@@ -38,43 +38,10 @@ export function text(raw: string) {
 
 const MAX_ITEMS = 500;
 
-/** Extracts complete `<tag>...</tag>` blocks with linear scanning (avoids regex backtracking). */
-function extractBlocks(xml: string, tag: string): { head: string; blocks: string[] } {
-	const lower = xml.toLowerCase();
+/** Finds the next complete `<tag ...>...</tag>` span in a lowercased string. */
+function nextTagSpan(lower: string, tag: string, pos: number) {
 	const open = `<${tag}`;
 	const close = `</${tag}>`;
-	const blocks: string[] = [];
-	let firstStart = -1;
-	let pos = 0;
-	while (blocks.length < MAX_ITEMS) {
-		const start = lower.indexOf(open, pos);
-		if (start === -1) break;
-		const next = lower[start + open.length];
-		if (next !== '>' && next !== ' ' && next !== '\n' && next !== '\r' && next !== '\t') {
-			pos = start + open.length;
-			continue;
-		}
-		const gt = lower.indexOf('>', start + open.length);
-		if (gt === -1) break;
-		if (lower[gt - 1] === '/') {
-			pos = gt + 1;
-			continue;
-		}
-		const end = lower.indexOf(close, gt + 1);
-		if (end === -1) break;
-		if (firstStart === -1) firstStart = start;
-		blocks.push(xml.slice(start, end + close.length));
-		pos = end + close.length;
-	}
-	return { head: firstStart === -1 ? xml : xml.slice(0, firstStart), blocks };
-}
-
-/** The contents of the first <tag>, e.g. `title` matches <title> but not <media:title>. */
-export function first(xml: string, tag: string) {
-	const lower = xml.toLowerCase();
-	const open = `<${tag.toLowerCase()}`;
-	const close = `</${tag.toLowerCase()}>`;
-	let pos = 0;
 	for (;;) {
 		const start = lower.indexOf(open, pos);
 		if (start === -1) return null;
@@ -91,8 +58,34 @@ export function first(xml: string, tag: string) {
 		}
 		const end = lower.indexOf(close, gt + 1);
 		if (end === -1) return null;
-		return xml.slice(gt + 1, end);
+		return { start, innerStart: gt + 1, innerEnd: end, end: end + close.length };
 	}
+}
+
+/** Extracts complete `<tag>...</tag>` blocks with linear scanning (avoids regex backtracking). */
+function extractBlocks(xml: string, tag: string): { head: string; blocks: string[] } {
+	const lower = xml.toLowerCase();
+	const blocks: string[] = [];
+	let firstStart = -1;
+	let pos = 0;
+	while (blocks.length < MAX_ITEMS) {
+		const span = nextTagSpan(lower, tag, pos);
+		if (!span) break;
+		if (firstStart === -1) firstStart = span.start;
+		blocks.push(xml.slice(span.start, span.end));
+		pos = span.end;
+	}
+	return { head: firstStart === -1 ? xml : xml.slice(0, firstStart), blocks };
+}
+
+function firstIn(xml: string, lower: string, tag: string) {
+	const span = nextTagSpan(lower, tag.toLowerCase(), 0);
+	return span ? xml.slice(span.innerStart, span.innerEnd) : null;
+}
+
+/** The contents of the first <tag>, e.g. `title` matches <title> but not <media:title>. */
+export function first(xml: string, tag: string) {
+	return firstIn(xml, xml.toLowerCase(), tag);
 }
 
 /** An attribute from a tag's markup. */
@@ -131,19 +124,18 @@ function imageUrl(raw: string | null, base: string) {
 	return url?.startsWith('https:') ? url : null;
 }
 
-/** The first <img> in some HTML that isn't a tracking pixel. */
-function firstImg(html: string) {
-	for (const [tag] of html.matchAll(/<img\b[^>]*>/gi)) {
-		if (attr(tag, 'width') === '1' || attr(tag, 'height') === '1') continue;
-		const src = attr(tag, 'src');
-		if (src) return src;
+/** The first <img> (raw or HTML-escaped) in document order that isn't a tracking pixel. */
+function firstImgMatch(html: string) {
+	for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
+		if (attr(m[0], 'width') === '1' || attr(m[0], 'height') === '1') continue;
+		const src = attr(m[0], 'src');
+		if (src) return { index: m.index ?? 0, src };
 	}
 	return null;
 }
 
 /** Finds the first escaped `&lt;img ...&gt;` tag without unescaping the whole block. */
-function firstEscapedImg(block: string) {
-	const lower = block.toLowerCase();
+function firstEscapedImgMatch(block: string, lower: string) {
 	let pos = 0;
 	for (;;) {
 		const start = lower.indexOf('&lt;img', pos);
@@ -163,7 +155,7 @@ function firstEscapedImg(block: string) {
 			.replace(/&amp;/g, '&');
 		if (attr(tag, 'width') !== '1' && attr(tag, 'height') !== '1') {
 			const src = attr(tag, 'src');
-			if (src) return src;
+			if (src) return { index: start, src };
 		}
 		pos = end + 4;
 	}
@@ -171,9 +163,9 @@ function firstEscapedImg(block: string) {
 
 /**
  * An entry's thumbnail: Media RSS (YouTube, Reddit) or an image enclosure, else
- * the first <img> in its HTML (in CDATA, or escaped).
+ * the first <img> in its HTML (in CDATA, or escaped, in document order).
  */
-function entryImage(block: string) {
+function entryImage(block: string, lower: string) {
 	for (const [tag, name] of block.matchAll(
 		/<(media:thumbnail|media:content|enclosure)\b[^>]*>/gi
 	)) {
@@ -186,7 +178,10 @@ function entryImage(block: string) {
 		)
 			return url;
 	}
-	return firstImg(block) ?? firstEscapedImg(block);
+	const raw = firstImgMatch(block);
+	const escaped = firstEscapedImgMatch(block, lower);
+	if (raw && escaped) return raw.index <= escaped.index ? raw.src : escaped.src;
+	return raw?.src ?? escaped?.src ?? null;
 }
 
 /** Whether a response body is a feed rather than a web page. */
@@ -198,28 +193,36 @@ export function parseFeed(xml: string, feedUrl: string): ParsedFeed {
 	if (!looksLikeFeed(xml)) throw new Error('Not an RSS or Atom feed');
 	const atom = /<feed[\s>]/i.test(xml.slice(0, 2000));
 	const { head, blocks } = extractBlocks(xml, atom ? 'entry' : 'item');
+	const headLower = head.toLowerCase();
 	// A YouTube channel's uploads without Shorts (its UULF playlist) is titled
 	// "Videos" with no page link, so it's named and linked after its channel.
-	const author = /<yt:playlistId>UULF/.test(head) ? first(head, 'author') : null;
-	const rawSite = author ? first(author, 'uri') : atom ? atomLink(head) : first(head, 'link');
+	const author = /<yt:playlistId>UULF/.test(head) ? firstIn(head, headLower, 'author') : null;
+	const rawSite = author
+		? first(author, 'uri')
+		: atom
+			? atomLink(head)
+			: firstIn(head, headLower, 'link');
 	const siteUrl = rawSite ? absolute(text(rawSite), feedUrl) : null;
 
 	const items: ParsedItem[] = [];
 	for (const block of blocks) {
-		const rawUrl = atom ? atomLink(block) : (first(block, 'link') ?? first(block, 'guid'));
+		const lower = block.toLowerCase();
+		const rawUrl = atom
+			? atomLink(block)
+			: (firstIn(block, lower, 'link') ?? firstIn(block, lower, 'guid'));
 		const url = rawUrl ? absolute(text(rawUrl), siteUrl ?? feedUrl) : null;
 		if (!url || !/^https?:/.test(url)) continue;
-		const guid = text(first(block, atom ? 'id' : 'guid') ?? '') || url;
-		const title = text(first(block, 'title') ?? '') || url;
+		const guid = text(firstIn(block, lower, atom ? 'id' : 'guid') ?? '') || url;
+		const title = text(firstIn(block, lower, 'title') ?? '') || url;
 		const publishedAt = isoDate(
 			atom
-				? (first(block, 'published') ?? first(block, 'updated'))
-				: (first(block, 'pubDate') ?? first(block, 'dc:date'))
+				? (firstIn(block, lower, 'published') ?? firstIn(block, lower, 'updated'))
+				: (firstIn(block, lower, 'pubDate') ?? firstIn(block, lower, 'dc:date'))
 		);
-		const image = imageUrl(entryImage(block), url);
+		const image = imageUrl(entryImage(block, lower), url);
 		items.push({ guid, url, title, publishedAt, image });
 	}
-	const title = text(first(author ?? head, author ? 'name' : 'title') ?? '');
+	const title = text((author ? first(author, 'name') : firstIn(head, headLower, 'title')) ?? '');
 	return { title: title || hostTitle(feedUrl), siteUrl, items };
 }
 
@@ -236,7 +239,7 @@ export function findFeedLink(html: string, pageUrl: string) {
 			/(rss|atom)\+xml/.test(type)
 		) {
 			const url = absolute(href, pageUrl);
-			return url && /^https?:/.test(url) ? url : null;
+			if (url && /^https?:/.test(url)) return url;
 		}
 	}
 	return null;

@@ -103,7 +103,19 @@ export function withReddit(fetcher: Fetch, credentials = () => configured): Fetc
 		headers.delete('if-modified-since');
 		headers.set('authorization', `Bearer ${value}`);
 		headers.set('accept', 'application/json');
-		const res = await fetcher(api, { ...init, headers });
+		let current = api;
+		let res: Response;
+		for (let hops = 0; ; hops++) {
+			res = await fetcher(current, { ...init, headers, redirect: 'manual' });
+			const loc = res.headers.get('location');
+			if (![301, 302, 303, 307, 308].includes(res.status) || !loc) break;
+			await res.body?.cancel();
+			const next = new URL(loc, current);
+			if (next.origin !== 'https://oauth.reddit.com' || hops >= 5) {
+				return new Response('Reddit redirect refused', { status: 502 });
+			}
+			current = next.href;
+		}
 		if (!res.ok) return res;
 		const sub = /^\/r\/([\w-]+)/.exec(new URL(api).pathname)![1];
 		return new Response(listingToAtom((await res.json()) as Listing, sub), {

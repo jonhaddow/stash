@@ -69,6 +69,7 @@ export async function get(fetcher: Fetch, url: string, headers: Record<string, s
 		});
 		const location = res.headers.get('location');
 		if (REDIRECT_STATUSES.has(res.status) && location) {
+			await res.body?.cancel();
 			if (hops >= MAX_REDIRECTS) throw new Error('Too many redirects');
 			current = new URL(location, current).href;
 			continue;
