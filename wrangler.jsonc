@@ -10,6 +10,8 @@
 	"workers_dev": false,
 	"routes": [{ "pattern": "stash.app.haddow.me", "custom_domain": true }],
 	// Keeps request logs and console output (Workers Logs, free tier) for debugging.
+	// Run near the EU D1 database when sequential queries benefit.
+	"placement": { "mode": "smart" },
 	"observability": {
 		"enabled": true
 	},
