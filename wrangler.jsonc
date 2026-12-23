@@ -30,11 +30,12 @@
 	"preview_urls": false,
 	"d1_databases": [
 		{
-			// Created with --jurisdiction eu, so the data stays in the EU.
+			// Shared EU household database; tables and migrations are prefixed with stash_.
 			"binding": "DB",
-			"database_name": "stash",
-			"database_id": "d9e993f7-1810-4f7f-bb18-3b7da177478a",
-			"migrations_dir": "drizzle"
+			"database_name": "household",
+			"database_id": "6724b5a2-ca6d-4e95-b211-0b81319419d5",
+			"migrations_dir": "drizzle",
+			"migrations_table": "d1_migrations_stash"
 		}
 	]
 }

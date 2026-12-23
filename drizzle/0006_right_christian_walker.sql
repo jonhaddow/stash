@@ -1,1 +1,0 @@
-ALTER TABLE `sync_log` ADD `colo` text;

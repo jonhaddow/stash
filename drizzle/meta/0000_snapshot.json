@@ -1,11 +1,11 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "495dab71-79d3-41f0-b1b6-8e5710abd6af",
+  "id": "0a3394f1-4fde-4144-99d5-60573c75788b",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
-    "api_token": {
-      "name": "api_token",
+    "stash_api_token": {
+      "name": "stash_api_token",
       "columns": {
         "id": {
           "name": "id",
@@ -31,10 +31,10 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "api_token_user_id_user_id_fk": {
-          "name": "api_token_user_id_user_id_fk",
-          "tableFrom": "api_token",
-          "tableTo": "user",
+        "stash_api_token_user_id_stash_user_id_fk": {
+          "name": "stash_api_token_user_id_stash_user_id_fk",
+          "tableFrom": "stash_api_token",
+          "tableTo": "stash_user",
           "columnsFrom": [
             "user_id"
           ],
@@ -49,8 +49,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "feed": {
-      "name": "feed",
+    "stash_feed": {
+      "name": "stash_feed",
       "columns": {
         "id": {
           "name": "id",
@@ -58,13 +58,6 @@
           "primaryKey": true,
           "notNull": true,
           "autoincrement": true
-        },
-        "folder_id": {
-          "name": "folder_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "title": {
           "name": "title",
@@ -131,73 +124,19 @@
         }
       },
       "indexes": {
-        "feed_url_unique": {
-          "name": "feed_url_unique",
+        "stash_feed_url_unique": {
+          "name": "stash_feed_url_unique",
           "columns": [
             "url"
           ],
           "isUnique": true
         },
-        "feed_fetched_idx": {
-          "name": "feed_fetched_idx",
+        "stash_feed_fetched_idx": {
+          "name": "stash_feed_fetched_idx",
           "columns": [
             "last_fetched_at"
           ],
           "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "feed_folder_id_folder_id_fk": {
-          "name": "feed_folder_id_folder_id_fk",
-          "tableFrom": "feed",
-          "tableTo": "folder",
-          "columnsFrom": [
-            "folder_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "folder": {
-      "name": "folder",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        }
-      },
-      "indexes": {
-        "folder_name_unique": {
-          "name": "folder_name_unique",
-          "columns": [
-            "name"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {},
@@ -205,8 +144,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "item": {
-      "name": "item",
+    "stash_item": {
+      "name": "stash_item",
       "columns": {
         "id": {
           "name": "id",
@@ -250,6 +189,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "published_at": {
           "name": "published_at",
           "type": "text",
@@ -266,23 +212,23 @@
         }
       },
       "indexes": {
-        "item_guid_idx": {
-          "name": "item_guid_idx",
+        "stash_item_guid_idx": {
+          "name": "stash_item_guid_idx",
           "columns": [
             "feed_id",
             "guid"
           ],
           "isUnique": true
         },
-        "item_published_idx": {
-          "name": "item_published_idx",
+        "stash_item_published_idx": {
+          "name": "stash_item_published_idx",
           "columns": [
             "published_at"
           ],
           "isUnique": false
         },
-        "item_unread_idx": {
-          "name": "item_unread_idx",
+        "stash_item_unread_idx": {
+          "name": "stash_item_unread_idx",
           "columns": [
             "read_at"
           ],
@@ -290,10 +236,10 @@
         }
       },
       "foreignKeys": {
-        "item_feed_id_feed_id_fk": {
-          "name": "item_feed_id_feed_id_fk",
-          "tableFrom": "item",
-          "tableTo": "feed",
+        "stash_item_feed_id_stash_feed_id_fk": {
+          "name": "stash_item_feed_id_stash_feed_id_fk",
+          "tableFrom": "stash_item",
+          "tableTo": "stash_feed",
           "columnsFrom": [
             "feed_id"
           ],
@@ -308,8 +254,46 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "saved": {
-      "name": "saved",
+    "stash_push_subscription": {
+      "name": "stash_push_subscription",
+      "columns": {
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sent_unread": {
+          "name": "sent_unread",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "stash_saved": {
+      "name": "stash_saved",
       "columns": {
         "id": {
           "name": "id",
@@ -339,6 +323,20 @@
           "notNull": true,
           "autoincrement": false
         },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "duration": {
+          "name": "duration",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "added_at": {
           "name": "added_at",
           "type": "text",
@@ -355,15 +353,15 @@
         }
       },
       "indexes": {
-        "saved_url_unique": {
-          "name": "saved_url_unique",
+        "stash_saved_url_unique": {
+          "name": "stash_saved_url_unique",
           "columns": [
             "url"
           ],
           "isUnique": true
         },
-        "saved_list_idx": {
-          "name": "saved_list_idx",
+        "stash_saved_list_idx": {
+          "name": "stash_saved_list_idx",
           "columns": [
             "archived_at",
             "added_at"
@@ -376,8 +374,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "session": {
-      "name": "session",
+    "stash_session": {
+      "name": "stash_session",
       "columns": {
         "id": {
           "name": "id",
@@ -402,8 +400,8 @@
         }
       },
       "indexes": {
-        "session_user_idx": {
-          "name": "session_user_idx",
+        "stash_session_user_idx": {
+          "name": "stash_session_user_idx",
           "columns": [
             "user_id"
           ],
@@ -411,10 +409,10 @@
         }
       },
       "foreignKeys": {
-        "session_user_id_user_id_fk": {
-          "name": "session_user_id_user_id_fk",
-          "tableFrom": "session",
-          "tableTo": "user",
+        "stash_session_user_id_stash_user_id_fk": {
+          "name": "stash_session_user_id_stash_user_id_fk",
+          "tableFrom": "stash_session",
+          "tableTo": "stash_user",
           "columnsFrom": [
             "user_id"
           ],
@@ -429,8 +427,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "sync_log": {
-      "name": "sync_log",
+    "stash_sync_log": {
+      "name": "stash_sync_log",
       "columns": {
         "id": {
           "name": "id",
@@ -488,19 +486,26 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "colo": {
+          "name": "colo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
-        "sync_log_feed_idx": {
-          "name": "sync_log_feed_idx",
+        "stash_sync_log_feed_idx": {
+          "name": "stash_sync_log_feed_idx",
           "columns": [
             "feed_id",
             "at"
           ],
           "isUnique": false
         },
-        "sync_log_at_idx": {
-          "name": "sync_log_at_idx",
+        "stash_sync_log_at_idx": {
+          "name": "stash_sync_log_at_idx",
           "columns": [
             "at"
           ],
@@ -508,10 +513,10 @@
         }
       },
       "foreignKeys": {
-        "sync_log_feed_id_feed_id_fk": {
-          "name": "sync_log_feed_id_feed_id_fk",
-          "tableFrom": "sync_log",
-          "tableTo": "feed",
+        "stash_sync_log_feed_id_stash_feed_id_fk": {
+          "name": "stash_sync_log_feed_id_stash_feed_id_fk",
+          "tableFrom": "stash_sync_log",
+          "tableTo": "stash_feed",
           "columnsFrom": [
             "feed_id"
           ],
@@ -526,8 +531,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "user": {
-      "name": "user",
+    "stash_user": {
+      "name": "stash_user",
       "columns": {
         "id": {
           "name": "id",
@@ -552,14 +557,45 @@
         }
       },
       "indexes": {
-        "user_email_unique": {
-          "name": "user_email_unique",
+        "stash_user_email_unique": {
+          "name": "stash_user_email_unique",
           "columns": [
             "email"
           ],
           "isUnique": true
         }
       },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "stash_video_position": {
+      "name": "stash_video_position",
+      "columns": {
+        "video_id": {
+          "name": "video_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seconds": {
+          "name": "seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

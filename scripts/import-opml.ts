@@ -3,7 +3,7 @@
 // each one's first fetch, everything already in it starts out read.
 //
 //   node scripts/import-opml.ts feeds.opml > /tmp/import.sql
-//   wrangler d1 execute stash --remote --file /tmp/import.sql
+//   wrangler d1 execute household --remote --file /tmp/import.sql
 import { readFileSync } from 'node:fs';
 import { attr } from '../src/lib/server/parse.ts';
 
@@ -20,7 +20,7 @@ for (const [tag] of xml.matchAll(/<outline\b[^>]*>/g)) {
 	// "top scoring links : movies" reads better as r/movies.
 	const sub = /reddit\.com\/r\/([\w-]+)/.exec(url)?.[1];
 	out.push(
-		`INSERT INTO feed (title, url, site_url, created_at) VALUES (` +
+		`INSERT INTO stash_feed (title, url, site_url, created_at) VALUES (` +
 			`${sql(sub ? `r/${sub}` : title)}, ${sql(url)}, ${sql(attr(tag, 'htmlUrl'))}, ${sql(now)}` +
 			`) ON CONFLICT (url) DO NOTHING;`
 	);
