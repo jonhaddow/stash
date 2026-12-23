@@ -19,7 +19,7 @@ Save links from the iOS share sheet to read later, and follow RSS, Atom, YouTube
 ```sh
 npm install
 npm run db:migrate:local
-npx wrangler d1 execute stash --local --command "INSERT INTO user (email, name) VALUES ('you@example.com', 'You')"
+npx wrangler d1 execute household --local --command "INSERT INTO stash_user (email, name) VALUES ('you@example.com', 'You')"
 cp .dev.vars.example .dev.vars
 npm run dev    # the login page has a dev-only "Sign in as" button
 ```
