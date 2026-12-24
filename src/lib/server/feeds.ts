@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, like, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { kindOf, type Kind, type Order } from '../kind.ts';
 import { feed, item, saved, syncLog, type Feed } from './db/schema.ts';
 import type { DB } from './db/index.ts';
@@ -20,7 +20,7 @@ const feedFetch = withReddit(workersFetch);
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 /** Each feed is fetched at most this often. */
-export const FEED_EVERY_MS = 30 * MIN;
+export const FEED_EVERY_MS = 60 * MIN;
 /** Feeds fetched per cron run (every 5 minutes); keeps each run inside the free plan's CPU. */
 export const FEEDS_PER_RUN = 5;
 /** A feed added in the app starts with entries older than this read. */
@@ -231,19 +231,25 @@ async function recordFetch(
 	now: Date,
 	r: FetchResult,
 	cache?: { etag: string | null; lastModified: string | null },
-	colo: string | null = null
+	colo: string | null = null,
+	log = r.status === 'error' || (r.itemsAdded ?? 0) > 0
 ) {
 	const at = now.toISOString();
+	const updateFeed = db
+		.update(feed)
+		.set({
+			lastFetchedAt: at,
+			lastStatus: r.status,
+			lastError: r.error ?? null,
+			...(cache ?? {})
+		})
+		.where(eq(feed.id, feedId));
+	if (!log) {
+		await updateFeed;
+		return;
+	}
 	await db.batch([
-		db
-			.update(feed)
-			.set({
-				lastFetchedAt: at,
-				lastStatus: r.status,
-				lastError: r.error ?? null,
-				...(cache ?? {})
-			})
-			.where(eq(feed.id, feedId)),
+		updateFeed,
 		db.insert(syncLog).values({
 			feedId,
 			at,
@@ -294,7 +300,9 @@ export async function syncFeed(
 		const message = e instanceof Error ? e.message : String(e);
 		result = { status: 'error', error: message.slice(0, 500), ms: Date.now() - started };
 	}
-	await recordFetch(db, f.id, now, result, cache, colo);
+	const shouldLog =
+		result.status === 'error' || (result.itemsAdded ?? 0) > 0 || f.lastStatus === 'error';
+	await recordFetch(db, f.id, now, result, cache, colo, shouldLog);
 	return result;
 }
 
@@ -325,17 +333,7 @@ export async function syncDue(db: DB, now = new Date(), fetcher: Fetch = feedFet
 	const waiting = await db
 		.select()
 		.from(feed)
-		.where(
-			or(
-				isNull(feed.lastFetchedAt),
-				lte(feed.lastFetchedAt, ago(FEED_EVERY_MS)),
-				// Refused with 429 (too many requests): on Cloudflare's shared addresses that's
-				// other Workers using up the quota, so it's luck, and the next run tries again.
-				eq(feed.lastError, 'HTTP 429'),
-				// YouTube's 404s come and go by time of day (see currentColo), so the same.
-				and(eq(feed.lastError, 'HTTP 404'), like(feed.url, 'https://www.youtube.com/%'))
-			)
-		)
+		.where(or(isNull(feed.lastFetchedAt), lte(feed.lastFetchedAt, ago(FEED_EVERY_MS))))
 		.orderBy(sql`${feed.lastFetchedAt} is not null`, asc(feed.lastFetchedAt));
 	// Reddit refuses several requests at once, so its feeds go one per run.
 	const due: Feed[] = [];

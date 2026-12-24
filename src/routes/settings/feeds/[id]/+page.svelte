@@ -89,6 +89,10 @@
 					</li>
 				{/each}
 			</ul>
+		{:else if f.lastFetchedAt}
+			<p class="muted">
+				Last checked {formatDateTime(f.lastFetchedAt)} — no new entries or errors in the last 7 days.
+			</p>
 		{:else}
 			<p class="muted">Not fetched in the last 7 days.</p>
 		{/if}

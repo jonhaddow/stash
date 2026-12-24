@@ -98,7 +98,7 @@ describe('syncing', () => {
 		await expect(addFeed(db, url, { now, fetcher })).rejects.toThrow('already here');
 	});
 
-	it('adds only new entries, sends the etag back and logs each fetch', async () => {
+	it('adds only new entries, sends the etag back and only logs changes, errors and recoveries', async () => {
 		const pages: Record<string, string | number> = {
 			[url]: rss([{ guid: 'a', date: '2026-10-19T00:00:00Z' }])
 		};
@@ -114,6 +114,7 @@ describe('syncing', () => {
 			status: 'ok',
 			itemsAdded: 1
 		});
+		// Unchanged fetches (304 or 200 with 0 new items) update the feed but skip sync_log.
 		pages[url] = 304;
 		expect(await syncFeed(db, (await getFeed(db, f.id))!, now, fetcher)).toMatchObject({
 			status: 'not-modified'
@@ -127,21 +128,32 @@ describe('syncing', () => {
 		});
 		const feed = await getFeed(db, f.id);
 		expect(feed?.lastStatus).toBe('error');
+
+		// Recovering from an error logs the recovery even with 0 new items.
+		pages[url] = 304;
+		expect(await syncFeed(db, (await getFeed(db, f.id))!, now, fetcher)).toMatchObject({
+			status: 'not-modified'
+		});
 		expect((await db.select().from(syncLog)).map((l) => l.status)).toEqual([
 			'ok',
 			'ok',
-			'not-modified',
-			'error'
+			'error',
+			'not-modified'
 		]);
 		expect(await db.select().from(item)).toHaveLength(2);
 	});
 
-	it('syncDue only fetches feeds not fetched in the last half hour, and tidies old logs', async () => {
-		const fetcher = fakeFetch({ [url]: rss([]) });
+	it('syncDue only fetches feeds not fetched in the last hour, and tidies old logs', async () => {
+		const pages: Record<string, string> = {
+			[url]: rss([{ guid: 'old', date: '2026-07-31T00:00:00Z' }])
+		};
+		const fetcher = fakeFetch(pages);
 		await addFeed(db, url, { now: new Date('2026-08-01T00:00:00Z'), fetcher });
-		expect(await syncDue(db, new Date('2026-08-01T00:10:00Z'), fetcher)).toEqual([]);
+		expect(await db.select().from(syncLog)).toHaveLength(1);
+		expect(await syncDue(db, new Date('2026-08-01T00:45:00Z'), fetcher)).toEqual([]);
+		pages[url] = rss([{ guid: 'new', date: '2026-10-19T00:00:00Z' }]);
 		expect(await syncDue(db, now, fetcher)).toHaveLength(1);
-		// The August log is gone; today's stays.
+		// The August log is gone; today's stays because it added an entry.
 		expect((await db.select().from(syncLog)).map((l) => l.at)).toEqual([now.toISOString()]);
 	});
 
@@ -212,19 +224,7 @@ describe('syncDue', () => {
 		]);
 	});
 
-	it('tries a feed refused with 429 again on the next run', async () => {
-		const url = 'https://www.reddit.com/r/a/.rss';
-		await db.insert(feedTable).values({ title: 'r/a', url, createdAt: now.toISOString() });
-		expect(await syncDue(db, now, fakeFetch({ [url]: 429 }))).toMatchObject([
-			{ status: 'error', error: 'HTTP 429' }
-		]);
-		const fetcher = fakeFetch({ [url]: rss([]) });
-		expect(await syncDue(db, at(5), fetcher)).toMatchObject([{ status: 'ok' }]);
-		// Fetched fine: back to every half hour.
-		expect(await syncDue(db, at(10), fetcher)).toEqual([]);
-	});
-
-	it('tries a YouTube feed that got a 404 again on the next run, and logs the data centre', async () => {
+	it('waits the usual hour after 429 or 404 errors, and logs the data centre on errors and recoveries', async () => {
 		const url = 'https://www.youtube.com/feeds/videos.xml?channel_id=UC1';
 		const trace = { 'https://www.cloudflare.com/cdn-cgi/trace': 'fl=1\ncolo=LHR\nhttp=http/2\n' };
 		await db.insert(feedTable).values({ title: 'yt', url, createdAt: now.toISOString() });
@@ -232,16 +232,21 @@ describe('syncDue', () => {
 			{ status: 'error', error: 'HTTP 404' }
 		]);
 		const fetcher = fakeFetch({ ...trace, [url]: rss([]) });
-		expect(await syncDue(db, at(5), fetcher)).toMatchObject([{ status: 'ok' }]);
-		expect(await syncDue(db, at(10), fetcher)).toEqual([]);
+		expect(await syncDue(db, at(5), fetcher)).toEqual([]);
+		expect(await syncDue(db, at(60), fetcher)).toMatchObject([{ status: 'ok' }]);
+		expect(await syncDue(db, at(65), fetcher)).toEqual([]);
 		expect((await db.select().from(syncLog)).map((l) => l.colo)).toEqual(['LHR', 'LHR']);
 	});
 
-	it('waits the usual half hour after a 404 from other sites', async () => {
-		const url = 'https://blog.example/feed.xml';
-		await db.insert(feedTable).values({ title: 'blog', url, createdAt: now.toISOString() });
-		expect(await syncDue(db, now, fakeFetch({}))).toMatchObject([{ error: 'HTTP 404' }]);
-		expect(await syncDue(db, at(5), fakeFetch({ [url]: rss([]) }))).toEqual([]);
+	it('waits the usual hour after a 429', async () => {
+		const url = 'https://www.reddit.com/r/a/.rss';
+		await db.insert(feedTable).values({ title: 'r/a', url, createdAt: now.toISOString() });
+		expect(await syncDue(db, now, fakeFetch({ [url]: 429 }))).toMatchObject([
+			{ status: 'error', error: 'HTTP 429' }
+		]);
+		const fetcher = fakeFetch({ [url]: rss([]) });
+		expect(await syncDue(db, at(5), fetcher)).toEqual([]);
+		expect(await syncDue(db, at(60), fetcher)).toMatchObject([{ status: 'ok' }]);
 	});
 });
 
