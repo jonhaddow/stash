@@ -232,7 +232,7 @@ async function recordFetch(
 	r: FetchResult,
 	cache?: { etag: string | null; lastModified: string | null },
 	colo: string | null = null,
-	log = r.status === 'error' || (r.itemsAdded ?? 0) > 0
+	recovered = false
 ) {
 	const at = now.toISOString();
 	const updateFeed = db
@@ -244,7 +244,8 @@ async function recordFetch(
 			...(cache ?? {})
 		})
 		.where(eq(feed.id, feedId));
-	if (!log) {
+	const shouldLog = r.status === 'error' || (r.itemsAdded ?? 0) > 0 || recovered;
+	if (!shouldLog) {
 		await updateFeed;
 		return;
 	}
@@ -300,9 +301,7 @@ export async function syncFeed(
 		const message = e instanceof Error ? e.message : String(e);
 		result = { status: 'error', error: message.slice(0, 500), ms: Date.now() - started };
 	}
-	const shouldLog =
-		result.status === 'error' || (result.itemsAdded ?? 0) > 0 || f.lastStatus === 'error';
-	await recordFetch(db, f.id, now, result, cache, colo, shouldLog);
+	await recordFetch(db, f.id, now, result, cache, colo, f.lastStatus === 'error');
 	return result;
 }
 

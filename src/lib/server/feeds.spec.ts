@@ -224,7 +224,7 @@ describe('syncDue', () => {
 		]);
 	});
 
-	it('waits the usual hour after 429 or 404 errors, and logs the data centre on errors and recoveries', async () => {
+	it('waits the usual hour after an error, and logs the data centre on errors and recoveries', async () => {
 		const url = 'https://www.youtube.com/feeds/videos.xml?channel_id=UC1';
 		const trace = { 'https://www.cloudflare.com/cdn-cgi/trace': 'fl=1\ncolo=LHR\nhttp=http/2\n' };
 		await db.insert(feedTable).values({ title: 'yt', url, createdAt: now.toISOString() });
@@ -236,17 +236,6 @@ describe('syncDue', () => {
 		expect(await syncDue(db, at(60), fetcher)).toMatchObject([{ status: 'ok' }]);
 		expect(await syncDue(db, at(65), fetcher)).toEqual([]);
 		expect((await db.select().from(syncLog)).map((l) => l.colo)).toEqual(['LHR', 'LHR']);
-	});
-
-	it('waits the usual hour after a 429', async () => {
-		const url = 'https://www.reddit.com/r/a/.rss';
-		await db.insert(feedTable).values({ title: 'r/a', url, createdAt: now.toISOString() });
-		expect(await syncDue(db, now, fakeFetch({ [url]: 429 }))).toMatchObject([
-			{ status: 'error', error: 'HTTP 429' }
-		]);
-		const fetcher = fakeFetch({ [url]: rss([]) });
-		expect(await syncDue(db, at(5), fetcher)).toEqual([]);
-		expect(await syncDue(db, at(60), fetcher)).toMatchObject([{ status: 'ok' }]);
 	});
 });
 
