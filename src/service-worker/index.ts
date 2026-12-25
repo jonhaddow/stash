@@ -75,10 +75,14 @@ self.addEventListener('notificationclick', (event) => {
 				(w: { url: string }) => new URL(w.url).origin === self.location.origin
 			);
 			if (open) {
-				// Navigate first: focusing fires the layout's version check, whose
-				// reload would cancel the navigation.
-				const client = await open.navigate(url);
-				return (client ?? open).focus();
+				try {
+					// Navigate first: focusing fires the layout's version check, whose
+					// reload would cancel the navigation.
+					const client = open.url === url ? open : await open.navigate(url);
+					return await (client ?? open).focus();
+				} catch {
+					return self.clients.openWindow(url);
+				}
 			}
 			return self.clients.openWindow(url);
 		})()
