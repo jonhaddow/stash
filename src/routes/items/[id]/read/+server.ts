@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { setRead, unreadCount } from '#lib/server/feeds.ts';
+import { parseId } from '#lib/server/forms.ts';
 import { badgeShown } from '#lib/server/push.ts';
 import type { RequestHandler } from './$types';
 
@@ -10,8 +11,8 @@ export const POST: RequestHandler = ({ params, locals }) => mark(locals.db, para
 export const DELETE: RequestHandler = ({ params, locals }) => mark(locals.db, params.id, false);
 
 async function mark(db: App.Locals['db'], param: string, read: boolean) {
-	const id = Number(param);
-	if (!Number.isInteger(id)) error(404);
+	const id = parseId(param);
+	if (!id) error(404);
 	await setRead(db, id, read);
 	// The page has already changed the icon's badge to match.
 	await badgeShown(db, await unreadCount(db));

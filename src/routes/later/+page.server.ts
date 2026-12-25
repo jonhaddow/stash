@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { fail } from '@sveltejs/kit';
 import { kindParam, laterOrderOf } from '#lib/kind.ts';
+import { parseId } from '#lib/server/forms.ts';
 import { cleanUrl, listSaved, saveLink, setArchived } from '#lib/server/saved.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -19,11 +20,14 @@ export const actions: Actions = {
 		return { added: true };
 	},
 	archive: async ({ request, locals }) => {
-		const id = Number((await request.formData()).get('id'));
+		const id = parseId((await request.formData()).get('id'));
+		if (!id) return fail(400, { error: 'Invalid id' });
 		await setArchived(locals.db, id, new Date().toISOString());
 	},
 	undo: async ({ request, locals }) => {
-		await setArchived(locals.db, Number((await request.formData()).get('id')), null);
+		const id = parseId((await request.formData()).get('id'));
+		if (!id) return fail(400, { error: 'Invalid id' });
+		await setArchived(locals.db, id, null);
 		return { undone: true };
 	}
 };

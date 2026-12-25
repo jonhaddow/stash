@@ -10,11 +10,14 @@ import {
 	updateFeed
 } from '#lib/server/feeds.ts';
 import { urlWithOptions } from '#lib/server/feed-form.ts';
+import { parseId } from '#lib/server/forms.ts';
 import { itemActions } from '#lib/server/item-actions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url, cookies }) => {
-	const feed = await getFeed(locals.db, Number(params.id));
+	const id = parseId(params.id);
+	if (!id) error(404, 'No such feed');
+	const feed = await getFeed(locals.db, id);
 	if (!feed) error(404, 'No such feed');
 	// Read ones too: this page is for checking the feed works, and un-reading.
 	const order = orderOf(cookies.get('order-feeds'));
@@ -37,7 +40,9 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const title = String(form.get('title') ?? '').trim();
 		if (!title) return fail(400, { error: 'It needs a name' });
-		const feed = await getFeed(locals.db, Number(params.id));
+		const id = parseId(params.id);
+		if (!id) error(404, 'No such feed');
+		const feed = await getFeed(locals.db, id);
 		if (!feed) error(404, 'No such feed');
 		try {
 			await updateFeed(locals.db, feed.id, {
@@ -50,12 +55,16 @@ export const actions: Actions = {
 		redirect(303, '/settings/feeds');
 	},
 	fetch: async ({ locals, params }) => {
-		const feed = await getFeed(locals.db, Number(params.id));
+		const id = parseId(params.id);
+		if (!id) error(404, 'No such feed');
+		const feed = await getFeed(locals.db, id);
 		if (!feed) error(404, 'No such feed');
 		return { fetched: await syncFeed(locals.db, feed) };
 	},
 	delete: async ({ locals, params }) => {
-		await deleteFeed(locals.db, Number(params.id));
+		const id = parseId(params.id);
+		if (!id) error(404, 'No such feed');
+		await deleteFeed(locals.db, id);
 		redirect(303, '/settings/feeds');
 	}
 };

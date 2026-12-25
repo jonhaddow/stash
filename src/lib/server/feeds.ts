@@ -231,7 +231,6 @@ async function recordFetch(
 	now: Date,
 	r: FetchResult,
 	cache?: { etag: string | null; lastModified: string | null },
-	colo: string | null = null,
 	recovered = false
 ) {
 	const at = now.toISOString();
@@ -258,20 +257,13 @@ async function recordFetch(
 			httpStatus: r.httpStatus ?? null,
 			itemsAdded: r.itemsAdded ?? 0,
 			error: r.error ?? null,
-			ms: r.ms,
-			colo
+			ms: r.ms
 		})
 	]);
 }
 
 /** Fetches one feed (conditionally, so unchanged feeds are cheap) and logs how it went. */
-export async function syncFeed(
-	db: DB,
-	f: Feed,
-	now = new Date(),
-	fetcher: Fetch = feedFetch,
-	colo: string | null = null
-) {
+export async function syncFeed(db: DB, f: Feed, now = new Date(), fetcher: Fetch = feedFetch) {
 	const started = Date.now();
 	const headers: Record<string, string> = {};
 	if (f.etag) headers['if-none-match'] = f.etag;
@@ -301,7 +293,7 @@ export async function syncFeed(
 		const message = e instanceof Error ? e.message : String(e);
 		result = { status: 'error', error: message.slice(0, 500), ms: Date.now() - started };
 	}
-	await recordFetch(db, f.id, now, result, cache, colo, f.lastStatus === 'error');
+	await recordFetch(db, f.id, now, result, cache, f.lastStatus === 'error');
 	return result;
 }
 
@@ -309,21 +301,6 @@ export async function syncFeed(
 async function pruneRead(db: DB, now: Date) {
 	const before = new Date(now.getTime() - KEEP_READ_MS).toISOString();
 	await db.delete(item).where(and(lt(item.readAt, before), lt(item.publishedAt, before)));
-}
-
-/**
- * The Cloudflare data centre this run is in. Logged because YouTube answers 404 to
- * every feed overnight (about 22:00-08:00 UTC) but not by day, which looks like it
- * depends on where Cloudflare runs the cron. Diagnostic only: drop this, its call
- * and `sync_log.colo` once the cause is known.
- */
-async function currentColo(fetcher: Fetch) {
-	try {
-		const res = await fetcher('https://www.cloudflare.com/cdn-cgi/trace');
-		return res.ok ? ((await res.text()).match(/^colo=(\w+)/m)?.[1] ?? null) : null;
-	} catch {
-		return null;
-	}
 }
 
 /** The cron's job: the feeds fetched longest ago (if due), and tidying old logs and entries. */
@@ -345,9 +322,8 @@ export async function syncDue(db: DB, now = new Date(), fetcher: Fetch = feedFet
 		}
 		due.push(f);
 	}
-	const colo = due.length ? await currentColo(fetcher) : null;
 	const results = await Promise.all(
-		due.map(async (f) => ({ feed: f.title, ...(await syncFeed(db, f, now, fetcher, colo)) }))
+		due.map(async (f) => ({ feed: f.title, ...(await syncFeed(db, f, now, fetcher)) }))
 	);
 	await db
 		.delete(syncLog)

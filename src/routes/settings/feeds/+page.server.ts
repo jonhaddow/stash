@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { feedType, sourceOf } from '#lib/feed-url.ts';
 import { addFeed, getFeed, listFeeds, syncFeed } from '#lib/server/feeds.ts';
 import { feedFromForm } from '#lib/server/feed-form.ts';
+import { parseId } from '#lib/server/forms.ts';
 import { workersFetch } from '#lib/server/http.ts';
 import { searchFeeds } from '#lib/server/search.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -53,7 +54,8 @@ export const actions: Actions = {
 		}
 	},
 	fetch: async ({ request, locals }) => {
-		const id = Number((await request.formData()).get('id'));
+		const id = parseId((await request.formData()).get('id'));
+		if (!id) return fail(400, { error: 'Invalid id' });
 		const f = await getFeed(locals.db, id);
 		if (!f) return fail(404, { error: 'No such feed' });
 		const result = await syncFeed(locals.db, f);
