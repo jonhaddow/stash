@@ -60,7 +60,15 @@
 	const resume = $derived(video ? positionOf(video) : null);
 	const thumb = $derived(image || (video ? `https://i.ytimg.com/vi/${video}/mqdefault.jpg` : null));
 	// Images that fail to load (gone, or hotlinking refused) leave just the title.
+	// Listened for here, not with onerror: server-rendered, that's an inline handler
+	// the CSP blocks, and an image can fail before the page hydrates.
 	let broken = $state(false);
+	const watchLoad = (img: HTMLImageElement) => {
+		const fail = () => (broken = true);
+		if (img.complete && !img.naturalWidth) fail();
+		img.addEventListener('error', fail);
+		return () => img.removeEventListener('error', fail);
+	};
 
 	const THRESHOLD = 80;
 	let li: HTMLLIElement;
@@ -215,7 +223,7 @@
 					loading="lazy"
 					referrerpolicy="no-referrer"
 					draggable="false"
-					onerror={() => (broken = true)}
+					{@attach watchLoad}
 				/>
 				{#if duration}<span class="length">{clock(duration)}</span>{/if}
 				{#if resume && duration}

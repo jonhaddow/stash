@@ -67,6 +67,7 @@
 		"workerd@1.20261208.1": true
 	},
 	"dependencies": {
+		"@block65/webcrypto-web-push": "^2.0.0",
 		"@fontsource-variable/manrope": "^5.3.2",
 		"@fontsource-variable/newsreader": "^5.3.1",
 		"auth": "github:jonhaddow/auth"
