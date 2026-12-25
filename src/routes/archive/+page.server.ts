@@ -1,3 +1,5 @@
+import { fail } from '@sveltejs/kit';
+import { parseId } from '#lib/server/forms.ts';
 import { listSaved, setArchived } from '#lib/server/saved.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -11,6 +13,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 export const actions: Actions = {
 	restore: async ({ request, locals }) => {
-		await setArchived(locals.db, Number((await request.formData()).get('id')), null);
+		const id = parseId((await request.formData()).get('id'));
+		if (!id) return fail(400, { error: 'Invalid id' });
+		await setArchived(locals.db, id, null);
 	}
 };

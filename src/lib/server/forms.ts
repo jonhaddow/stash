@@ -16,3 +16,12 @@ export function safeBack(value: FormDataEntryValue | string | null, fallback = '
 		return fallback;
 	}
 }
+
+/** Parses a positive integer ID from a form field or route param, or returns null. */
+export function parseId(value: FormDataEntryValue | null | undefined): number | null {
+	if (typeof value !== 'string') return null;
+	const s = value.trim();
+	if (!/^\d+$/.test(s)) return null;
+	const n = Number(s);
+	return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
