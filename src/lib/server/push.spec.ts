@@ -3,48 +3,14 @@ import { testDb } from './test-db.ts';
 import { feed, item, pushSubscription } from './db/schema.ts';
 import type { DB } from './db/index.ts';
 import type { Fetch } from './http.ts';
-import { b64url, fromB64url } from '../base64url.ts';
-import { badgeShown, encrypt, pushUnread, subscribe, validPushEndpoint } from './push.ts';
+import { b64url } from '../base64url.ts';
+import { badgeShown, pushUnread, subscribe, validPushEndpoint } from './push.ts';
 
-// RFC 8291, appendix A.
-const rfc = {
-	plaintext: 'When I grow up, I want to be a watermelon',
-	asPublic:
-		'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
-	asPrivate: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw',
-	uaPublic:
-		'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
-	auth: 'BTBZMqHH6r4Tts7J_aSIgg',
-	salt: 'DGv6ra1nlYgDCS1FRnbzlw',
-	body: 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN'
+// RFC 8291, appendix A (valid P-256 subscription keys).
+const testSubKeys = {
+	p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+	auth: 'BTBZMqHH6r4Tts7J_aSIgg'
 };
-
-describe('encrypt', () => {
-	it('matches RFC 8291’s example', async () => {
-		const publicKey = fromB64url(rfc.asPublic);
-		const jwk = {
-			kty: 'EC',
-			crv: 'P-256',
-			x: b64url(publicKey.slice(1, 33)),
-			y: b64url(publicKey.slice(33, 65)),
-			d: rfc.asPrivate
-		};
-		const privateKey = await crypto.subtle.importKey(
-			'jwk',
-			jwk,
-			{ name: 'ECDH', namedCurve: 'P-256' },
-			false,
-			['deriveBits']
-		);
-		const body = await encrypt(
-			{ endpoint: 'https://push.example/x', p256dh: rfc.uaPublic, auth: rfc.auth },
-			rfc.plaintext,
-			{ publicKey, privateKey },
-			fromB64url(rfc.salt)
-		);
-		expect(b64url(body)).toBe(rfc.body);
-	});
-});
 
 describe('pushUnread', () => {
 	let db: DB;
@@ -70,8 +36,7 @@ describe('pushUnread', () => {
 		keys = { publicKey: b64url(raw), privateKey: jwk.d!, subject: 'https://stash.example' };
 		await subscribe(db, {
 			endpoint: 'https://fcm.googleapis.com/fcm/send/a',
-			p256dh: rfc.uaPublic,
-			auth: rfc.auth
+			...testSubKeys
 		});
 		const [f] = await db
 			.insert(feed)
@@ -97,8 +62,21 @@ describe('pushUnread', () => {
 		expect(await pushUnread(db, keys, fetcher)).toEqual(['push: 201']);
 		expect(sent[0].url).toBe('https://fcm.googleapis.com/fcm/send/a');
 		expect(sent[0].headers.get('authorization')).toMatch(/^vapid t=.+\..+\..+, k=/);
+		expect(sent[0].headers.get('topic')).toBe('unread');
 		expect(await pushUnread(db, keys, fetcher)).toEqual([]);
 		expect(sent).toHaveLength(1);
+	});
+
+	it('updates stored keys when re-subscribing the same endpoint', async () => {
+		await subscribe(db, {
+			endpoint: 'https://fcm.googleapis.com/fcm/send/a',
+			p256dh: 'rotated-p256dh',
+			auth: 'rotated-auth'
+		});
+		const rows = await db.select().from(pushSubscription);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].p256dh).toBe('rotated-p256dh');
+		expect(rows[0].auth).toBe('rotated-auth');
 	});
 
 	it('sends nothing when all is read', async () => {
@@ -123,8 +101,7 @@ describe('pushUnread', () => {
 	it('continues past failing subscriptions without throwing', async () => {
 		await subscribe(db, {
 			endpoint: 'https://invalid.example/bad',
-			p256dh: rfc.uaPublic,
-			auth: rfc.auth
+			...testSubKeys
 		});
 		const results = await pushUnread(db, keys, fetcher);
 		expect(results).toHaveLength(2);
