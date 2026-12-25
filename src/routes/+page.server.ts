@@ -1,14 +1,11 @@
 import { sourceOf } from '#lib/feed-url.ts';
 import { kindParam, orderOf } from '#lib/kind.ts';
 import { PAGE, listFeeds, listItems, markAllRead, markManyUnread } from '#lib/server/feeds.ts';
+import { parseId } from '#lib/server/forms.ts';
 import { itemActions } from '#lib/server/item-actions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const GROUPS = ['Reddit', 'YouTube', 'Other'] as const;
-
-function parseFeedId(raw: string | null) {
-	return raw && /^\d+$/.test(raw) ? Number(raw) : undefined;
-}
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const kind = kindParam(url.searchParams);
@@ -16,7 +13,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const unreadOnly = url.searchParams.get('all') !== '1';
 	const order = orderOf(cookies.get('order-feeds'));
 	const from = url.searchParams.get('from');
-	const feedId = parseFeedId(url.searchParams.get('feed'));
+	const feedId = parseId(url.searchParams.get('feed')) ?? undefined;
 	const [feeds, items] = await Promise.all([
 		listFeeds(locals.db),
 		listItems(locals.db, { feedId, kind, unreadOnly, order, from })
@@ -45,7 +42,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const rawKind = String(form.get('kind') ?? '');
 		const kind = rawKind === 'article' || rawKind === 'video' ? rawKind : null;
-		const feedId = parseFeedId(String(form.get('feed') ?? ''));
+		const feedId = parseId(form.get('feed')) ?? undefined;
 		const ids = await markAllRead(locals.db, { feedId, kind });
 		return { ids };
 	},
@@ -53,8 +50,8 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const ids = String(form.get('ids') ?? '')
 			.split(',')
-			.map(Number)
-			.filter((n) => Number.isInteger(n) && n > 0);
+			.map(parseId)
+			.filter((n): n is number => n !== null);
 		if (ids.length) await markManyUnread(locals.db, ids);
 		return { undone: true };
 	}
