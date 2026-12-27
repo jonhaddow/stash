@@ -149,11 +149,17 @@
 					</svg>
 					{#if tab.icon === 'feeds' && unread}
 						<span class="badge">{unread > 99 ? '99+' : unread}</span>
+					{:else if tab.icon === 'settings' && data.brokenFeeds}
+						<span class="alert-dot" aria-hidden="true"></span>
 					{/if}
 				</span>
 				<span class="label">{tab.label}</span>
 				{#if tab.icon === 'feeds' && unread}
 					<span class="sr">, {unread} unread</span>
+				{:else if tab.icon === 'settings' && data.brokenFeeds}
+					<span class="sr">
+						, {data.brokenFeeds === 1 ? '1 failing feed' : `${data.brokenFeeds} failing feeds`}
+					</span>
 				{/if}
 			</a>
 		{/each}
@@ -242,6 +248,16 @@
 		line-height: 14px;
 		text-align: center;
 	}
+	.alert-dot {
+		position: absolute;
+		top: -2px;
+		right: -2px;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		border: 2px solid var(--bg);
+		background: var(--over);
+	}
 
 	/* On a laptop: a masthead along the top, words only. */
 	@media (min-width: 960px) {
@@ -289,6 +305,12 @@
 			border: 0;
 			line-height: 18px;
 			font-size: 11px;
+		}
+		.alert-dot {
+			position: static;
+			width: 7px;
+			height: 7px;
+			border: 0;
 		}
 	}
 </style>

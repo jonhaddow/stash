@@ -65,8 +65,23 @@
 	<header><h1>Settings</h1></header>
 
 	<ul class="list">
-		<li><a href="/settings/feeds">Feeds <span class="muted">›</span></a></li>
-		<li><a href="/archive">Archive <span class="muted">›</span></a></li>
+		<li>
+			<a href="/settings/feeds">
+				Feeds
+				<span class="row-end">
+					{#if data.brokenFeeds}
+						<span class="broken">
+							<span class="broken-dot" aria-hidden="true"></span>
+							{data.brokenFeeds} failing<span class="sr">
+								{data.brokenFeeds === 1 ? ' feed' : ' feeds'}
+							</span>
+						</span>
+					{/if}
+					<span class="muted" aria-hidden="true">›</span>
+				</span>
+			</a>
+		</li>
+		<li><a href="/archive">Archive <span class="muted" aria-hidden="true">›</span></a></li>
 	</ul>
 
 	<section class="group">
@@ -150,10 +165,30 @@
 <style>
 	.list a {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
 		padding: 14px 0;
 		text-decoration: none;
 		font-weight: 700;
+	}
+	.row-end {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.broken {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--over);
+	}
+	.broken-dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--over);
 	}
 	.group {
 		display: flex;

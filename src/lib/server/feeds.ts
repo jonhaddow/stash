@@ -33,6 +33,8 @@ const LOG_DAYS = 7;
 const KEEP_READ_MS = 30 * DAY;
 /** Rows per insert: D1 allows 100 bound values per query, and an item has 8. */
 const INSERT_CHUNK = 12;
+/** Consecutive failed syncs before a feed is flagged as broken. */
+export const BROKEN_AFTER = 3;
 
 // ---- Finding a feed ----
 
@@ -426,5 +428,19 @@ export async function unreadCount(db: DB) {
 		.select({ n: sql<number>`count(*)` })
 		.from(item)
 		.where(isNull(item.readAt));
+	return row.n;
+}
+
+/** Feeds currently failing that have failed at least BROKEN_AFTER times in a row. */
+export async function brokenFeedCount(db: DB) {
+	const [row] = await db
+		.select({ n: sql<number>`count(*)` })
+		.from(feed)
+		.where(
+			and(
+				eq(feed.lastStatus, 'error'),
+				sql`(select count(*) from ${syncLog} where ${syncLog.feedId} = ${feed.id} and ${syncLog.status} = 'error' and ${syncLog.id} > coalesce((select max(${syncLog.id}) from ${syncLog} where ${syncLog.feedId} = ${feed.id} and ${syncLog.status} != 'error'), 0)) >= ${BROKEN_AFTER}`
+			)
+		);
 	return row.n;
 }

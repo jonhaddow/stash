@@ -45,7 +45,15 @@
 		<div class="title-row">
 			<h1>Feeds</h1>
 			<div class="end">
-				<Button variant="ghost" size="sm" href="/settings/feeds">Manage</Button>
+				<Button variant="ghost" size="sm" href="/settings/feeds">
+					Manage
+					{#if data.brokenFeeds}
+						<span class="broken-dot" aria-hidden="true"></span>
+						<span class="sr">
+							, {data.brokenFeeds === 1 ? '1 failing feed' : `${data.brokenFeeds} failing feeds`}
+						</span>
+					{/if}
+				</Button>
 				<OrderPicker list="feeds" order={data.order} />
 			</div>
 		</div>
@@ -115,6 +123,12 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
+	}
+	.broken-dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--over);
 	}
 	.dateline {
 		display: flex;

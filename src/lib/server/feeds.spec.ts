@@ -5,6 +5,7 @@ import type { DB } from './db/index.ts';
 import type { Fetch } from './http.ts';
 import {
 	addFeed,
+	brokenFeedCount,
 	discoverFeed,
 	listItems,
 	markAllRead,
@@ -305,5 +306,47 @@ describe('markAllRead and markManyUnread', () => {
 
 		await markManyUnread(db, ids);
 		expect(await listItems(db, { unreadOnly: true, feedId: f1.id })).toHaveLength(2);
+	});
+});
+
+describe('brokenFeedCount', () => {
+	const url = 'https://blog.example/feed.xml';
+	const at = (hours: number) => new Date(now.getTime() + hours * 60 * 60_000);
+
+	it('ignores healthy feeds and 1-2 transient errors, flags 3+ consecutive errors, and clears on recovery', async () => {
+		const pages: Record<string, string | number> = { [url]: rss([]) };
+		const fetcher = fakeFetch(pages);
+		const f = await addFeed(db, url, { now, fetcher });
+
+		// Healthy feed.
+		expect(await brokenFeedCount(db)).toBe(0);
+
+		// 1-2 transient errors do not trigger the indicator.
+		pages[url] = 500;
+		await syncFeed(db, (await getFeed(db, f.id))!, at(1), fetcher);
+		expect(await brokenFeedCount(db)).toBe(0);
+		await syncFeed(db, (await getFeed(db, f.id))!, at(2), fetcher);
+		expect(await brokenFeedCount(db)).toBe(0);
+
+		// 3rd consecutive error marks it broken, and 4th keeps it broken.
+		await syncFeed(db, (await getFeed(db, f.id))!, at(3), fetcher);
+		expect(await brokenFeedCount(db)).toBe(1);
+		await syncFeed(db, (await getFeed(db, f.id))!, at(4), fetcher);
+		expect(await brokenFeedCount(db)).toBe(1);
+
+		// Recovery clears it.
+		pages[url] = 304;
+		await syncFeed(db, (await getFeed(db, f.id))!, at(5), fetcher);
+		expect(await brokenFeedCount(db)).toBe(0);
+
+		// 1-2 new errors after recovery are still treated as transient.
+		pages[url] = 502;
+		await syncFeed(db, (await getFeed(db, f.id))!, at(6), fetcher);
+		await syncFeed(db, (await getFeed(db, f.id))!, at(7), fetcher);
+		expect(await brokenFeedCount(db)).toBe(0);
+
+		// 3rd error after recovery flags it again.
+		await syncFeed(db, (await getFeed(db, f.id))!, at(8), fetcher);
+		expect(await brokenFeedCount(db)).toBe(1);
 	});
 });
