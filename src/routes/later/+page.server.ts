@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { fail } from '@sveltejs/kit';
 import { kindParam, laterOrderOf } from '#lib/kind.ts';
 import { parseId } from '#lib/server/forms.ts';
-import { cleanUrl, listSaved, saveLink, setArchived } from '#lib/server/saved.ts';
+import { cleanUrl, listSaved, saveLink, setArchived, updateSaved } from '#lib/server/saved.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
@@ -29,5 +29,15 @@ export const actions: Actions = {
 		if (!id) return fail(400, { error: 'Invalid id' });
 		await setArchived(locals.db, id, null);
 		return { undone: true };
+	},
+	edit: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = parseId(form.get('id'));
+		if (!id) return fail(400, { editError: 'Invalid id' });
+		const title = String(form.get('title') ?? '').trim();
+		if (!title) return fail(400, { editError: 'Title can’t be empty' });
+		const note = String(form.get('note') ?? '');
+		await updateSaved(locals.db, id, { title, note });
+		return { edited: true };
 	}
 };

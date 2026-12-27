@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { testDb } from './test-db.ts';
 import { saved } from './db/schema.ts';
 import type { DB } from './db/index.ts';
-import { cleanUrl, isoSeconds, listSaved, saveLink, setArchived } from './saved.ts';
+import { cleanUrl, isoSeconds, listSaved, saveLink, setArchived, updateSaved } from './saved.ts';
 import { get, isPublicHttpUrl, type Fetch } from './http.ts';
 
 let db: DB;
@@ -229,12 +229,13 @@ describe('saveLink', () => {
 		expect(await titles('longest')).toEqual(['Long', 'Short', 'Article', 'Unknown']);
 	});
 
-	it('filters by query across title and url, escaping wildcards', async () => {
+	it('filters by query across title, url and note, escaping wildcards', async () => {
 		const at = '2026-10-01T00:00:00.000Z';
 		await db.insert(saved).values([
 			{
 				url: 'https://tea.example/oolong',
 				title: '100% Oolong Guide',
+				note: 'Recommended by Sam',
 				kind: 'article',
 				addedAt: at
 			},
@@ -246,5 +247,39 @@ describe('saveLink', () => {
 		expect((await listSaved(db, { query: 'bread.example' })).map((s) => s.title)).toEqual([
 			'Sourdough'
 		]);
+		expect((await listSaved(db, { query: 'sam' })).map((s) => s.title)).toEqual([
+			'100% Oolong Guide'
+		]);
+	});
+});
+
+describe('updateSaved', () => {
+	it('updates title and sets or clears note', async () => {
+		const row = await saveLink(db, 'https://a.example/', { title: 'Original' });
+		const updated = await updateSaved(db, row.id, {
+			title: '  Better title  ',
+			note: '  Worth reading soon  '
+		});
+		expect(updated).toMatchObject({
+			id: row.id,
+			title: 'Better title',
+			note: 'Worth reading soon'
+		});
+
+		const cleared = await updateSaved(db, row.id, { title: 'Better title', note: '   ' });
+		expect(cleared).toMatchObject({ id: row.id, title: 'Better title', note: null });
+
+		const clearedNull = await updateSaved(db, row.id, { title: 'Better title', note: null });
+		expect(clearedNull).toMatchObject({ id: row.id, title: 'Better title', note: null });
+	});
+
+	it('rejects a blank title', async () => {
+		const row = await saveLink(db, 'https://a.example/', { title: 'Original' });
+		await expect(updateSaved(db, row.id, { title: '   ', note: 'A note' })).rejects.toThrow(
+			'Title is required'
+		);
+		const [still] = await listSaved(db, {});
+		expect(still.title).toBe('Original');
+		expect(still.note).toBeNull();
 	});
 });

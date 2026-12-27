@@ -3,7 +3,7 @@
 	 * On a computer it's a button on the row instead, with this icon. */
 	export type Swipe = {
 		label: string;
-		icon: 'read' | 'unread' | 'later' | 'unlater' | 'archive';
+		icon: 'read' | 'unread' | 'later' | 'unlater' | 'archive' | 'edit';
 		run: () => unknown;
 		away?: boolean;
 	};
@@ -24,6 +24,7 @@
 	let {
 		url,
 		title,
+		note,
 		image,
 		duration,
 		source,
@@ -37,6 +38,8 @@
 	}: {
 		url: string;
 		title: string;
+		/** Optional short note shown subtly beneath the title. */
+		note?: string | null;
 		/** A thumbnail; YouTube videos without one get the video's own. */
 		image?: string | null;
 		/** A video's length in seconds, shown on its thumbnail. */
@@ -189,6 +192,8 @@
 						d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1Z"
 						fill={swipe.icon === 'later' ? 'currentColor' : 'none'}
 					/>
+				{:else if swipe.icon === 'edit'}
+					<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
 				{:else}
 					<path d="M3.5 4.5h17v4h-17zM5 8.5V19.5h14V8.5M10 12.5h4" />
 				{/if}
@@ -207,6 +212,7 @@
 	>
 		<span class="text">
 			<span class="title">{title}</span>
+			{#if note}<span class="note">{note}</span>{/if}
 			<span class="meta">
 				{#if unread}<span class="dot" aria-label="Unread"></span>{/if}
 				<span class="source">{source ?? hostOf(url)}</span>
@@ -403,6 +409,17 @@
 		display: -webkit-box;
 		-webkit-line-clamp: 3;
 		line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+	.note {
+		font-size: 13.5px;
+		line-height: 1.4;
+		color: var(--muted);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 		overflow-wrap: anywhere;

@@ -44,6 +44,8 @@ export const saved = sqliteTable(
 		id: integer('id').primaryKey({ autoIncrement: true }),
 		url: text('url').notNull().unique(),
 		title: text('title').notNull(),
+		/** Optional short note added by the user. */
+		note: text('note'),
 		kind: text('kind', { enum: KINDS }).notNull(),
 		/** The page's og:image, shown beside the title. */
 		imageUrl: text('image_url'),
