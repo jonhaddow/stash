@@ -1,5 +1,5 @@
 // What kind of link a URL is (article or video), and other things read from links:
-// the site, a YouTube video, a Hacker News thread. Also the lists' filters and order.
+// the site, a YouTube video, a Hacker News thread, a Reddit link. Also the lists' filters and order.
 // Articles and videos are different reading sessions, so both lists filter by kind.
 
 export const KINDS = ['article', 'video'] as const;
@@ -84,6 +84,30 @@ export function hackUrl(url: string): string | null {
 		return u.hostname === 'news.ycombinator.com' && u.pathname === '/item' && id && /^\d+$/.test(id)
 			? `hack://item?id=${id}`
 			: null;
+	} catch {
+		return null;
+	}
+}
+
+const REDDIT_HOSTS = new Set([
+	'reddit.com',
+	'www.reddit.com',
+	'old.reddit.com',
+	'm.reddit.com',
+	'np.reddit.com'
+]);
+
+/** The Reddit app's link for a Reddit page or redd.it post, so it opens there on the phone. */
+export function redditAppUrl(url: string): string | null {
+	try {
+		const u = new URL(url);
+		if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+		if (u.hostname === 'redd.it') {
+			const id = u.pathname.match(/^\/([a-z0-9]+)\/?$/i)?.[1];
+			return id ? `reddit://www.reddit.com/comments/${id}${u.search}${u.hash}` : null;
+		}
+		if (!REDDIT_HOSTS.has(u.hostname)) return null;
+		return `reddit://www.reddit.com${u.pathname}${u.search}${u.hash}`;
 	} catch {
 		return null;
 	}

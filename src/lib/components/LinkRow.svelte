@@ -11,14 +11,14 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { hackUrl, hostOf, youtubeId } from '#lib/kind.ts';
+	import { hackUrl, hostOf, redditAppUrl, youtubeId } from '#lib/kind.ts';
 	import { positionOf } from '#lib/positions.svelte.ts';
 	import { ago, clock } from '#lib/time.ts';
 	import IconButton from './IconButton.svelte';
 	import Player from './Player.svelte';
 
 	// A link in a list: title, where it's from and when, and a thumbnail, opening the original
-	// page (YouTube videos play in the app instead; Hacker News threads open in Hack on iOS).
+	// page (YouTube videos play in the app instead; Hacker News and Reddit links open in Hack / Reddit on iOS).
 	// Swiping it right or left past the threshold does that side's action; with a mouse,
 	// those are buttons that show when hovering over it. Buttons (the archive's) to its right.
 	let {
@@ -55,7 +55,7 @@
 	} = $props();
 
 	const video = $derived(youtubeId(url));
-	const hack = $derived(hackUrl(url));
+	const app = $derived(hackUrl(url) ?? redditAppUrl(url));
 	let playing = $state(false);
 	const resume = $derived(video ? positionOf(video) : null);
 	const thumb = $derived(image || (video ? `https://i.ytimg.com/vi/${video}/mqdefault.jpg` : null));
@@ -149,9 +149,9 @@
 		if (video) {
 			e.preventDefault();
 			playing = true;
-		} else if (hack && ios()) {
+		} else if (app && ios()) {
 			e.preventDefault();
-			location.href = hack;
+			location.href = app;
 		}
 	}
 </script>

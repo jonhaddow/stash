@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hackUrl, hostOf, kindOf, youtubeId } from './kind.ts';
+import { hackUrl, hostOf, kindOf, redditAppUrl, youtubeId } from './kind.ts';
 
 describe('kindOf', () => {
 	it('knows video sites, with or without www', () => {
@@ -54,5 +54,46 @@ describe('hackUrl', () => {
 		expect(hackUrl('https://news.ycombinator.com/news')).toBeNull();
 		expect(hackUrl('https://example.com/item?id=1')).toBeNull();
 		expect(hackUrl('not a url')).toBeNull();
+	});
+});
+
+describe('redditAppUrl', () => {
+	it('turns Reddit post, comment and subreddit links into Reddit app links', () => {
+		expect(redditAppUrl('https://www.reddit.com/r/rust/comments/abc123/some_title/')).toBe(
+			'reddit://www.reddit.com/r/rust/comments/abc123/some_title/'
+		);
+		expect(
+			redditAppUrl('https://old.reddit.com/r/rust/comments/abc123/title/def456/?context=3#def456')
+		).toBe('reddit://www.reddit.com/r/rust/comments/abc123/title/def456/?context=3#def456');
+		expect(redditAppUrl('https://reddit.com/r/rust/')).toBe('reddit://www.reddit.com/r/rust/');
+		expect(redditAppUrl('https://m.reddit.com/r/rust/hot')).toBe(
+			'reddit://www.reddit.com/r/rust/hot'
+		);
+		expect(redditAppUrl('https://np.reddit.com/r/rust/comments/abc123/title/')).toBe(
+			'reddit://www.reddit.com/r/rust/comments/abc123/title/'
+		);
+		expect(redditAppUrl('http://www.reddit.com/r/rust/s/AbC123')).toBe(
+			'reddit://www.reddit.com/r/rust/s/AbC123'
+		);
+		expect(redditAppUrl('https://www.reddit.com')).toBe('reddit://www.reddit.com/');
+	});
+	it('turns redd.it short links into post links', () => {
+		expect(redditAppUrl('https://redd.it/abc123')).toBe('reddit://www.reddit.com/comments/abc123');
+		expect(redditAppUrl('https://redd.it/abc123/')).toBe('reddit://www.reddit.com/comments/abc123');
+		expect(redditAppUrl('https://redd.it/abc123?context=1#top')).toBe(
+			'reddit://www.reddit.com/comments/abc123?context=1#top'
+		);
+	});
+	it('is null for media hosts, bare redd.it, non-http schemes, other sites and nonsense', () => {
+		expect(redditAppUrl('https://redd.it/')).toBeNull();
+		expect(redditAppUrl('https://redd.it/a/b')).toBeNull();
+		expect(redditAppUrl('https://i.redd.it/abc123.jpg')).toBeNull();
+		expect(redditAppUrl('https://v.redd.it/abc123')).toBeNull();
+		expect(redditAppUrl('https://oauth.reddit.com/r/rust')).toBeNull();
+		expect(redditAppUrl('https://notreddit.com/r/rust')).toBeNull();
+		expect(redditAppUrl('https://reddit.com.evil.com/r/rust')).toBeNull();
+		expect(redditAppUrl('https://example.com/r/rust')).toBeNull();
+		expect(redditAppUrl('reddit://www.reddit.com/r/rust')).toBeNull();
+		expect(redditAppUrl('not a url')).toBeNull();
 	});
 });
