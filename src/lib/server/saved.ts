@@ -99,6 +99,35 @@ export async function videoInfo(fetcher: Fetch, id: string, key: string) {
 }
 
 /**
+ * Lengths in seconds for a batch of YouTube video IDs, queried in chunks of 50.
+ * Fails gracefully (missing entries) on API or network errors.
+ */
+export async function videoDurations(fetcher: Fetch, ids: string[], key: string) {
+	const out = new Map<string, number>();
+	const unique = [...new Set(ids)];
+	for (let i = 0; i < unique.length; i += 50) {
+		try {
+			const res = await get(
+				fetcher,
+				`https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${unique.slice(i, i + 50).join(',')}&key=${encodeURIComponent(key)}`,
+				{ accept: 'application/json' }
+			);
+			if (!res.ok) continue;
+			const { items } = (await res.json()) as {
+				items?: { id?: string; contentDetails?: { duration?: string } }[];
+			};
+			for (const v of items ?? []) {
+				const s = isoSeconds(v.contentDetails?.duration);
+				if (v.id && s !== null) out.set(v.id, s);
+			}
+		} catch {
+			// Leave durations null if the YouTube API fails.
+		}
+	}
+	return out;
+}
+
+/**
  * Saves a link to Later. A YouTube video's title, image and length come from
  * the API if there's a key; otherwise the title and image come from the page
  * (unless given: a feed entry brings its own), at the link that fetch
@@ -108,7 +137,7 @@ export async function videoInfo(fetcher: Fetch, id: string, key: string) {
 export async function saveLink(
 	db: DB,
 	url: string,
-	given: { title?: string | null; image?: string | null } = {},
+	given: { title?: string | null; image?: string | null; duration?: number | null } = {},
 	{
 		now = new Date(),
 		fetcher = workersFetch,
@@ -119,14 +148,19 @@ export async function saveLink(
 		const id = youtubeKey && youtubeId(link);
 		return id ? videoInfo(fetcher, id, youtubeKey) : null;
 	};
-	const video = await lookUp(url);
-	const title = given.title?.trim() || video?.title;
+	const givenTitle = given.title?.trim() || null;
+	// Skip the YouTube API when the caller already has title and duration (e.g. a feed entry).
+	const video = givenTitle && given.duration != null ? null : await lookUp(url);
+	const title = givenTitle || video?.title;
 	const page = title
 		? { title, image: given.image ?? video?.image ?? null, movedTo: null }
 		: await fetchPage(fetcher, url);
 	const finalUrl = page.movedTo ?? url;
 	// A link that redirected to a video (a newsletter's tracker) gets its length.
-	const duration = (video ?? (page.movedTo ? await lookUp(page.movedTo) : null))?.duration ?? null;
+	const duration =
+		given.duration ??
+		(video ?? (page.movedTo ? await lookUp(page.movedTo) : null))?.duration ??
+		null;
 	const addedAt = now.toISOString();
 	const finalTitle = page.title || new URL(finalUrl).hostname;
 	const [row] = await db

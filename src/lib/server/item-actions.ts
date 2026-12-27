@@ -16,7 +16,7 @@ export const itemActions = {
 		const row = await saveLink(
 			locals.db,
 			it.url,
-			{ title: it.title, image: it.imageUrl },
+			{ title: it.title, image: it.imageUrl, duration: it.duration },
 			{ youtubeKey: env.YOUTUBE_API_KEY }
 		);
 		await setRead(locals.db, it.id, true);

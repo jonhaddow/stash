@@ -111,19 +111,19 @@ describe('syncing', () => {
 			{ guid: 'b', date: '2026-10-20T00:00:00Z' },
 			{ guid: 'a', date: '2026-10-19T00:00:00Z' }
 		]);
-		expect(await syncFeed(db, (await getFeed(db, f.id))!, now, fetcher)).toMatchObject({
+		expect(await syncFeed(db, (await getFeed(db, f.id))!, { now, fetcher })).toMatchObject({
 			status: 'ok',
 			itemsAdded: 1
 		});
 		// Unchanged fetches (304 or 200 with 0 new items) update the feed but skip sync_log.
 		pages[url] = 304;
-		expect(await syncFeed(db, (await getFeed(db, f.id))!, now, fetcher)).toMatchObject({
+		expect(await syncFeed(db, (await getFeed(db, f.id))!, { now, fetcher })).toMatchObject({
 			status: 'not-modified'
 		});
 		expect(seen.at(-1)?.get('if-none-match')).toBe('"v1"');
 
 		pages[url] = 500;
-		expect(await syncFeed(db, (await getFeed(db, f.id))!, now, fetcher)).toMatchObject({
+		expect(await syncFeed(db, (await getFeed(db, f.id))!, { now, fetcher })).toMatchObject({
 			status: 'error',
 			error: 'HTTP 500'
 		});
@@ -132,7 +132,7 @@ describe('syncing', () => {
 
 		// Recovering from an error logs the recovery even with 0 new items.
 		pages[url] = 304;
-		expect(await syncFeed(db, (await getFeed(db, f.id))!, now, fetcher)).toMatchObject({
+		expect(await syncFeed(db, (await getFeed(db, f.id))!, { now, fetcher })).toMatchObject({
 			status: 'not-modified'
 		});
 		expect((await db.select().from(syncLog)).map((l) => l.status)).toEqual([
@@ -151,9 +151,9 @@ describe('syncing', () => {
 		const fetcher = fakeFetch(pages);
 		await addFeed(db, url, { now: new Date('2026-08-01T00:00:00Z'), fetcher });
 		expect(await db.select().from(syncLog)).toHaveLength(1);
-		expect(await syncDue(db, new Date('2026-08-01T00:45:00Z'), fetcher)).toEqual([]);
+		expect(await syncDue(db, { now: new Date('2026-08-01T00:45:00Z'), fetcher })).toEqual([]);
 		pages[url] = rss([{ guid: 'new', date: '2026-10-19T00:00:00Z' }]);
-		expect(await syncDue(db, now, fetcher)).toHaveLength(1);
+		expect(await syncDue(db, { now, fetcher })).toHaveLength(1);
 		// The August log is gone; today's stays because it added an entry.
 		expect((await db.select().from(syncLog)).map((l) => l.at)).toEqual([now.toISOString()]);
 	});
@@ -168,12 +168,12 @@ describe('syncing', () => {
 		const fetcher = fakeFetch(pages);
 		// Both start read: they're over a week old.
 		await addFeed(db, url, { now: new Date('2026-08-25T00:00:00Z'), fetcher });
-		expect(await syncDue(db, now, fetcher)).toMatchObject([{ status: 'ok', itemsAdded: 0 }]);
+		expect(await syncDue(db, { now, fetcher })).toMatchObject([{ status: 'ok', itemsAdded: 0 }]);
 		expect(await db.select().from(item)).toEqual([]);
 
 		// A new post on the now-empty feed shows as unread.
 		pages[url] = rss([{ guid: 'c', date: now.toISOString() }]);
-		await syncDue(db, new Date(now.getTime() + 60 * 60_000), fetcher);
+		await syncDue(db, { now: new Date(now.getTime() + 60 * 60_000), fetcher });
 		expect((await listItems(db, { unreadOnly: true })).map((i) => i.title)).toEqual(['c']);
 	});
 });
@@ -215,12 +215,12 @@ describe('syncDue', () => {
 		await db
 			.insert(feedTable)
 			.values(Object.keys(pages).map((url) => ({ title: url, url, createdAt: now.toISOString() })));
-		expect((await syncDue(db, now, fetcher)).map((r) => r.feed)).toEqual([
+		expect((await syncDue(db, { now, fetcher })).map((r) => r.feed)).toEqual([
 			'https://www.reddit.com/r/a/.rss',
 			'https://blog.example/feed.xml',
 			'https://blog.example/other.xml'
 		]);
-		expect((await syncDue(db, at(5), fetcher)).map((r) => r.feed)).toEqual([
+		expect((await syncDue(db, { now: at(5), fetcher })).map((r) => r.feed)).toEqual([
 			'https://www.reddit.com/r/b/.rss'
 		]);
 	});
@@ -228,13 +228,13 @@ describe('syncDue', () => {
 	it('waits the usual hour after an error, and logs errors and recoveries', async () => {
 		const url = 'https://www.youtube.com/feeds/videos.xml?channel_id=UC1';
 		await db.insert(feedTable).values({ title: 'yt', url, createdAt: now.toISOString() });
-		expect(await syncDue(db, now, fakeFetch({ [url]: 404 }))).toMatchObject([
+		expect(await syncDue(db, { now, fetcher: fakeFetch({ [url]: 404 }) })).toMatchObject([
 			{ status: 'error', error: 'HTTP 404' }
 		]);
 		const fetcher = fakeFetch({ [url]: rss([]) });
-		expect(await syncDue(db, at(5), fetcher)).toEqual([]);
-		expect(await syncDue(db, at(60), fetcher)).toMatchObject([{ status: 'ok' }]);
-		expect(await syncDue(db, at(65), fetcher)).toEqual([]);
+		expect(await syncDue(db, { now: at(5), fetcher })).toEqual([]);
+		expect(await syncDue(db, { now: at(60), fetcher })).toMatchObject([{ status: 'ok' }]);
+		expect(await syncDue(db, { now: at(65), fetcher })).toEqual([]);
 		expect((await db.select().from(syncLog)).map((l) => l.status)).toEqual(['error', 'ok']);
 	});
 });
@@ -359,8 +359,8 @@ describe('imported feeds', () => {
 			.values({ title: 'Blog', url, createdAt: now.toISOString() })
 			.returning();
 		// Refused at first (Reddit does this), then fine.
-		await syncFeed(db, f, now, fakeFetch({ [url]: 429 }));
-		await syncFeed(db, (await getFeed(db, f.id))!, now, fetcher);
+		await syncFeed(db, f, { now, fetcher: fakeFetch({ [url]: 429 }) });
+		await syncFeed(db, (await getFeed(db, f.id))!, { now, fetcher });
 		const items = await listItems(db, {});
 		expect(items.map((i) => [i.title, !!i.readAt])).toEqual([
 			['new', true],
@@ -411,30 +411,149 @@ describe('brokenFeedCount', () => {
 
 		// 1-2 transient errors do not trigger the indicator.
 		pages[url] = 500;
-		await syncFeed(db, (await getFeed(db, f.id))!, at(1), fetcher);
+		await syncFeed(db, (await getFeed(db, f.id))!, { now: at(1), fetcher });
 		expect(await brokenFeedCount(db)).toBe(0);
-		await syncFeed(db, (await getFeed(db, f.id))!, at(2), fetcher);
+		await syncFeed(db, (await getFeed(db, f.id))!, { now: at(2), fetcher });
 		expect(await brokenFeedCount(db)).toBe(0);
 
 		// 3rd consecutive error marks it broken, and 4th keeps it broken.
-		await syncFeed(db, (await getFeed(db, f.id))!, at(3), fetcher);
+		await syncFeed(db, (await getFeed(db, f.id))!, { now: at(3), fetcher });
 		expect(await brokenFeedCount(db)).toBe(1);
-		await syncFeed(db, (await getFeed(db, f.id))!, at(4), fetcher);
+		await syncFeed(db, (await getFeed(db, f.id))!, { now: at(4), fetcher });
 		expect(await brokenFeedCount(db)).toBe(1);
 
 		// Recovery clears it.
 		pages[url] = 304;
-		await syncFeed(db, (await getFeed(db, f.id))!, at(5), fetcher);
+		await syncFeed(db, (await getFeed(db, f.id))!, { now: at(5), fetcher });
 		expect(await brokenFeedCount(db)).toBe(0);
 
 		// 1-2 new errors after recovery are still treated as transient.
 		pages[url] = 502;
-		await syncFeed(db, (await getFeed(db, f.id))!, at(6), fetcher);
-		await syncFeed(db, (await getFeed(db, f.id))!, at(7), fetcher);
+		await syncFeed(db, (await getFeed(db, f.id))!, { now: at(6), fetcher });
+		await syncFeed(db, (await getFeed(db, f.id))!, { now: at(7), fetcher });
 		expect(await brokenFeedCount(db)).toBe(0);
 
 		// 3rd error after recovery flags it again.
-		await syncFeed(db, (await getFeed(db, f.id))!, at(8), fetcher);
+		await syncFeed(db, (await getFeed(db, f.id))!, { now: at(8), fetcher });
 		expect(await brokenFeedCount(db)).toBe(1);
+	});
+});
+
+describe('video durations', () => {
+	const feedUrl = 'https://www.youtube.com/feeds/videos.xml?channel_id=UC1';
+	const ytRss = (entries: { guid: string; link: string; date: string }[]) => `<?xml version="1.0"?>
+<rss version="2.0"><channel><title>Channel</title><link>https://www.youtube.com/@c</link>
+${entries.map((e) => `<item><title>${e.guid}</title><link>${e.link}</link><guid>${e.guid}</guid><pubDate>${new Date(e.date).toUTCString()}</pubDate></item>`).join('')}
+</channel></rss>`;
+
+	it('batch-fetches YouTube video durations for new items and skips already-stored items', async () => {
+		const ytCalls: string[] = [];
+		let feedBody = ytRss([
+			{ guid: 'v1', link: 'https://www.youtube.com/watch?v=vid1', date: '2026-10-19T00:00:00Z' },
+			{ guid: 'v2', link: 'https://youtu.be/vid2', date: '2026-10-18T00:00:00Z' },
+			{ guid: 'live', link: 'https://www.youtube.com/live/vid3', date: '2026-10-17T00:00:00Z' },
+			{ guid: 'post', link: 'https://blog.example/post', date: '2026-10-16T00:00:00Z' }
+		]);
+		const durations: Record<string, string> = {
+			vid1: 'PT10M5S',
+			vid2: 'PT1H2M',
+			vid3: 'P0D',
+			vid4: 'PT45S'
+		};
+		const fetcher: Fetch = async (input) => {
+			const url = String(input);
+			if (url === feedUrl) return new Response(feedBody);
+			if (url.startsWith('https://www.googleapis.com/youtube/v3/videos')) {
+				ytCalls.push(url);
+				const ids = new URL(url).searchParams.get('id')?.split(',') ?? [];
+				return Response.json({
+					items: ids
+						.filter((id) => id in durations)
+						.map((id) => ({ id, contentDetails: { duration: durations[id] } }))
+				});
+			}
+			return new Response('nope', { status: 404 });
+		};
+
+		const f = await addFeed(db, feedUrl, { now, fetcher, youtubeKey: 'k' });
+		expect(ytCalls).toEqual([
+			'https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=vid1,vid2,vid3&key=k'
+		]);
+		expect((await listItems(db, {})).map((i) => [i.title, i.duration])).toEqual([
+			['v1', 605],
+			['v2', 3720],
+			['live', null],
+			['post', null]
+		]);
+
+		// Re-syncing an unchanged feed makes zero YouTube API calls.
+		await syncFeed(db, (await getFeed(db, f.id))!, { now, fetcher, youtubeKey: 'k' });
+		expect(ytCalls).toHaveLength(1);
+
+		// When one new video arrives, only its ID is queried.
+		feedBody = ytRss([
+			{ guid: 'v4', link: 'https://www.youtube.com/watch?v=vid4', date: '2026-10-20T00:00:00Z' },
+			{ guid: 'v1', link: 'https://www.youtube.com/watch?v=vid1', date: '2026-10-19T00:00:00Z' }
+		]);
+		await syncFeed(db, (await getFeed(db, f.id))!, { now, fetcher, youtubeKey: 'k' });
+		expect(ytCalls).toEqual([
+			'https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=vid1,vid2,vid3&key=k',
+			'https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=vid4&key=k'
+		]);
+		expect((await listItems(db, {}))[0]).toMatchObject({ title: 'v4', duration: 45 });
+	});
+
+	it('chunks YouTube API lookups at 50 IDs', async () => {
+		const ytCalls: string[] = [];
+		const entries = Array.from({ length: 55 }, (_, i) => ({
+			guid: `g${i}`,
+			link: `https://www.youtube.com/watch?v=id${i}`,
+			date: '2026-10-19T00:00:00Z'
+		}));
+		const fetcher: Fetch = async (input) => {
+			const url = String(input);
+			if (url === feedUrl) return new Response(ytRss(entries));
+			if (url.startsWith('https://www.googleapis.com/youtube/v3/videos')) {
+				ytCalls.push(url);
+				const ids = new URL(url).searchParams.get('id')?.split(',') ?? [];
+				return Response.json({
+					items: ids.map((id) => ({ id, contentDetails: { duration: 'PT1M' } }))
+				});
+			}
+			return new Response('nope', { status: 404 });
+		};
+		await addFeed(db, feedUrl, { now, fetcher, youtubeKey: 'k' });
+		expect(ytCalls).toHaveLength(2);
+		expect(new URL(ytCalls[0]).searchParams.get('id')?.split(',')).toHaveLength(50);
+		expect(new URL(ytCalls[1]).searchParams.get('id')?.split(',')).toHaveLength(5);
+		const stored = await db.select().from(item);
+		expect(stored).toHaveLength(55);
+		expect(stored.every((i) => i.duration === 60)).toBe(true);
+	});
+
+	it('stores items with null durations when the YouTube API fails', async () => {
+		const feedBody = ytRss([
+			{ guid: 'v1', link: 'https://www.youtube.com/watch?v=vid1', date: '2026-10-19T00:00:00Z' }
+		]);
+		const fetcher: Fetch = async (input) => {
+			if (String(input) === feedUrl) return new Response(feedBody);
+			return new Response('quota exceeded', { status: 403 });
+		};
+		await addFeed(db, feedUrl, { now, fetcher, youtubeKey: 'k' });
+		expect((await listItems(db, {})).map((i) => [i.title, i.duration])).toEqual([['v1', null]]);
+	});
+
+	it('skips the YouTube API when no key is configured', async () => {
+		const asked: string[] = [];
+		const feedBody = ytRss([
+			{ guid: 'v1', link: 'https://www.youtube.com/watch?v=vid1', date: '2026-10-19T00:00:00Z' }
+		]);
+		const fetcher: Fetch = async (input) => {
+			asked.push(String(input));
+			return new Response(feedBody);
+		};
+		await addFeed(db, feedUrl, { now, fetcher });
+		expect(asked).toEqual([feedUrl]);
+		expect((await listItems(db, {})).map((i) => [i.title, i.duration])).toEqual([['v1', null]]);
 	});
 });

@@ -1,0 +1,1 @@
+ALTER TABLE `stash_item` ADD `duration` integer;

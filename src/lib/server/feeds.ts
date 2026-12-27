@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
-import { kindOf, type Kind, type Order } from '../kind.ts';
+import { kindOf, youtubeId, type Kind, type Order } from '../kind.ts';
 import { feed, item, saved, syncLog, type Feed } from './db/schema.ts';
 import type { DB } from './db/index.ts';
 import { get, readText, workersFetch, type Fetch } from './http.ts';
@@ -7,6 +7,7 @@ import { isReddit, withReddit } from './reddit.ts';
 import { asSubreddit, subredditFeed, withShorts } from '../feed-url.ts';
 import { HN_MAX_BYTES, isHackerNewsletter, parseHackerNewsletter } from './hacker-newsletter.ts';
 import { findFeedLink, looksLikeFeed, parseFeed, type ParsedFeed } from './parse.ts';
+import { videoDurations } from './saved.ts';
 
 const readFeed = (res: Response, url: string) =>
 	readText(res, isHackerNewsletter(url) ? HN_MAX_BYTES : undefined);
@@ -31,8 +32,8 @@ const LOG_DAYS = 7;
  * before then aren't stored, so a pruned one still in its feed doesn't come back.
  */
 const KEEP_READ_MS = 30 * DAY;
-/** Rows per insert: D1 allows 100 bound values per query, and an item has 8. */
-const INSERT_CHUNK = 12;
+/** Rows per insert: D1 allows 100 bound values per query, and an item has 9. */
+const INSERT_CHUNK = 11;
 /** Consecutive failed syncs before a feed is flagged as broken. */
 export const BROKEN_AFTER = 3;
 
@@ -79,8 +80,9 @@ export async function addFeed(
 	{
 		now = new Date(),
 		fetcher = feedFetch,
-		shorts
-	}: { now?: Date; fetcher?: Fetch; shorts?: boolean } = {}
+		shorts,
+		youtubeKey
+	}: { now?: Date; fetcher?: Fetch; shorts?: boolean; youtubeKey?: string } = {}
 ) {
 	const started = Date.now();
 	// A channel feed given straight is fetched once; a channel page leads to its feed first.
@@ -104,7 +106,8 @@ export async function addFeed(
 		row.id,
 		parsed,
 		now,
-		new Date(now.getTime() - FRESH_MS).toISOString()
+		new Date(now.getTime() - FRESH_MS).toISOString(),
+		{ fetcher, youtubeKey }
 	);
 	await recordFetch(db, row.id, now, {
 		status: 'ok',
@@ -179,7 +182,8 @@ async function storeItems(
 	feedId: number,
 	parsed: ParsedFeed,
 	now: Date,
-	readBefore: string | null = null
+	readBefore: string | null = null,
+	{ fetcher = feedFetch, youtubeKey }: { fetcher?: Fetch; youtubeKey?: string } = {}
 ) {
 	const oldest = new Date(now.getTime() - KEEP_READ_MS).toISOString();
 	const recent = parsed.items.filter((i) => !i.publishedAt || i.publishedAt >= oldest);
@@ -193,23 +197,29 @@ async function storeItems(
 			.where(and(eq(item.feedId, feedId), inArray(item.guid, guids.slice(i, i + 90))));
 		for (const r of rows) seen.add(r.guid);
 	}
+	const candidates = [...byGuid.values()].filter((i) => !seen.has(i.guid));
+	const ytIds = youtubeKey
+		? candidates.map((i) => youtubeId(i.url)).filter((id): id is string => id !== null)
+		: [];
+	const durations =
+		youtubeKey && ytIds.length ? await videoDurations(fetcher, ytIds, youtubeKey) : null;
 	const nowIso = now.toISOString();
-	const fresh = [...byGuid.values()]
-		.filter((i) => !seen.has(i.guid))
-		.map((i) => {
-			const publishedAt = i.publishedAt && i.publishedAt < nowIso ? i.publishedAt : nowIso;
-			const old = readBefore !== null && publishedAt <= readBefore;
-			return {
-				feedId,
-				guid: i.guid,
-				url: i.url,
-				title: i.title,
-				kind: kindOf(i.url, i.title),
-				imageUrl: i.image,
-				publishedAt,
-				readAt: old ? nowIso : null
-			};
-		});
+	const fresh = candidates.map((i) => {
+		const publishedAt = i.publishedAt && i.publishedAt < nowIso ? i.publishedAt : nowIso;
+		const old = readBefore !== null && publishedAt <= readBefore;
+		const ytId = durations ? youtubeId(i.url) : null;
+		return {
+			feedId,
+			guid: i.guid,
+			url: i.url,
+			title: i.title,
+			kind: kindOf(i.url, i.title),
+			imageUrl: i.image,
+			duration: (ytId ? durations?.get(ytId) : null) ?? null,
+			publishedAt,
+			readAt: old ? nowIso : null
+		};
+	});
 	for (let i = 0; i < fresh.length; i += INSERT_CHUNK) {
 		await db
 			.insert(item)
@@ -264,8 +274,14 @@ async function recordFetch(
 	]);
 }
 
+type SyncOptions = { now?: Date; fetcher?: Fetch; youtubeKey?: string };
+
 /** Fetches one feed (conditionally, so unchanged feeds are cheap) and logs how it went. */
-export async function syncFeed(db: DB, f: Feed, now = new Date(), fetcher: Fetch = feedFetch) {
+export async function syncFeed(
+	db: DB,
+	f: Feed,
+	{ now = new Date(), fetcher = feedFetch, youtubeKey }: SyncOptions = {}
+) {
 	const started = Date.now();
 	const headers: Record<string, string> = {};
 	if (f.etag) headers['if-none-match'] = f.etag;
@@ -287,7 +303,10 @@ export async function syncFeed(db: DB, f: Feed, now = new Date(), fetcher: Fetch
 			const parsed = parseForFeed(await readFeed(res, f.url), f.url);
 			// Entries published before the feed was added start read: an imported feed
 			// (even if earlier fetches failed) shows only what's new since.
-			const itemsAdded = await storeItems(db, f.id, parsed, now, f.createdAt);
+			const itemsAdded = await storeItems(db, f.id, parsed, now, f.createdAt, {
+				fetcher,
+				youtubeKey
+			});
 			cache = { etag: res.headers.get('etag'), lastModified: res.headers.get('last-modified') };
 			result = { status: 'ok', httpStatus: res.status, itemsAdded, ms: Date.now() - started };
 		}
@@ -306,7 +325,10 @@ async function pruneRead(db: DB, now: Date) {
 }
 
 /** The cron's job: the feeds fetched longest ago (if due), and tidying old logs and entries. */
-export async function syncDue(db: DB, now = new Date(), fetcher: Fetch = feedFetch) {
+export async function syncDue(
+	db: DB,
+	{ now = new Date(), fetcher = feedFetch, youtubeKey }: SyncOptions = {}
+) {
 	const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
 	const waiting = await db
 		.select()
@@ -325,7 +347,10 @@ export async function syncDue(db: DB, now = new Date(), fetcher: Fetch = feedFet
 		due.push(f);
 	}
 	const results = await Promise.all(
-		due.map(async (f) => ({ feed: f.title, ...(await syncFeed(db, f, now, fetcher)) }))
+		due.map(async (f) => ({
+			feed: f.title,
+			...(await syncFeed(db, f, { now, fetcher, youtubeKey }))
+		}))
 	);
 	await db
 		.delete(syncLog)
@@ -362,6 +387,7 @@ export function listItems(
 			title: item.title,
 			kind: item.kind,
 			imageUrl: item.imageUrl,
+			duration: item.duration,
 			publishedAt: item.publishedAt,
 			readAt: item.readAt,
 			feedTitle: feed.title,

@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { env } from 'cloudflare:workers';
 import { orderOf } from '#lib/kind.ts';
 import {
 	PAGE,
@@ -63,7 +64,7 @@ export const actions: Actions = {
 	},
 	fetch: async ({ locals, params }) => {
 		const feed = await requireFeed(locals.db, params.id);
-		return { fetched: await syncFeed(locals.db, feed) };
+		return { fetched: await syncFeed(locals.db, feed, { youtubeKey: env.YOUTUBE_API_KEY }) };
 	},
 	delete: async ({ locals, params }) => {
 		await deleteFeed(locals.db, requireFeedId(params.id));
