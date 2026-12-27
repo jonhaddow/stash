@@ -10,7 +10,7 @@
 		onclick
 	}: {
 		label: string;
-		icon: 'restore' | 'delete' | 'read' | 'unread' | 'later' | 'unlater' | 'archive';
+		icon: 'restore' | 'delete' | 'read' | 'unread' | 'later' | 'unlater' | 'archive' | 'edit';
 		formaction?: string;
 		name?: string;
 		value?: string | number;
@@ -50,6 +50,8 @@
 				d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1Z"
 				fill={icon === 'unlater' ? 'currentColor' : 'none'}
 			/>
+		{:else if icon === 'edit'}
+			<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
 		{:else}
 			<path d="M3.5 4.5h17v4h-17zM5 8.5V19.5h14V8.5M10 12.5h4" />
 		{/if}

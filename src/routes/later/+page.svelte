@@ -34,12 +34,22 @@
 	let showAdd = $state(!!form?.error);
 	let showSearch = $state(false);
 	let query = $state('');
+	let editing = $state<Saved | null>(null);
+	let editTitle = $state('');
+	let editNote = $state('');
+	let editError = $state<string | null>(null);
+	let savingEdit = $state(false);
+	let editDialog = $state<HTMLDialogElement>();
 	const focusInput = (el: HTMLInputElement) => el.focus();
+	const openDialog = (d: HTMLDialogElement) => d.showModal();
 	const needle = $derived(query.trim().toLowerCase());
 	const visible = $derived(
 		needle
 			? links.filter(
-					(l) => l.title.toLowerCase().includes(needle) || l.url.toLowerCase().includes(needle)
+					(l) =>
+						l.title.toLowerCase().includes(needle) ||
+						l.url.toLowerCase().includes(needle) ||
+						(l.note?.toLowerCase().includes(needle) ?? false)
 				)
 			: links
 	);
@@ -47,7 +57,15 @@
 		archived.clear();
 		restored.clear();
 		undo = undefined;
+		editing = null;
 	});
+
+	function openEdit(link: Saved) {
+		editing = link;
+		editTitle = link.title;
+		editNote = link.note ?? '';
+		editError = null;
+	}
 
 	function archive(link: Saved) {
 		let settled = false;
@@ -262,9 +280,15 @@
 				<LinkRow
 					url={link.url}
 					title={link.title}
+					note={link.note}
 					image={link.imageUrl}
 					duration={link.duration}
 					at={link.addedAt}
+					left={{
+						label: 'Edit',
+						icon: 'edit',
+						run: () => openEdit(link)
+					}}
 					right={{
 						label: 'Archive',
 						icon: 'archive',
@@ -282,6 +306,68 @@
 		</p>
 	{/if}
 </main>
+
+{#if editing}
+	<dialog
+		bind:this={editDialog}
+		{@attach openDialog}
+		aria-labelledby="edit-dialog-title"
+		onclose={() => {
+			editing = null;
+			editError = null;
+		}}
+		onclick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+	>
+		<form
+			class="edit-form"
+			method="POST"
+			action="?/edit"
+			use:enhance={() => {
+				editError = null;
+				savingEdit = true;
+				return async ({ result, update }) => {
+					savingEdit = false;
+					if (result.type === 'success') {
+						await update({ reset: false });
+						editDialog?.close();
+					} else if (result.type === 'failure') {
+						editError =
+							(result.data as { editError?: string } | undefined)?.editError ??
+							'Couldn’t save changes';
+					} else {
+						editError = 'Couldn’t save changes';
+					}
+				};
+			}}
+		>
+			<h2 id="edit-dialog-title">Edit link</h2>
+			<input type="hidden" name="id" value={editing.id} />
+			<label class="field">
+				<span>Title</span>
+				<input
+					{@attach focusInput}
+					name="title"
+					type="text"
+					autocomplete="off"
+					bind:value={editTitle}
+					required
+				/>
+			</label>
+			<label class="field">
+				<span>Note</span>
+				<textarea name="note" rows="3" placeholder="Optional note…" bind:value={editNote}
+				></textarea>
+			</label>
+			{#if editError}<p class="error" role="alert">{editError}</p>{/if}
+			<div class="dialog-actions">
+				<Button variant="secondary" size="sm" type="button" onclick={() => editDialog?.close()}>
+					Cancel
+				</Button>
+				<Button size="sm" disabled={savingEdit}>{savingEdit ? 'Saving…' : 'Save'}</Button>
+			</div>
+		</form>
+	</dialog>
+{/if}
 
 {#if undo}
 	{#key undo}
@@ -383,5 +469,91 @@
 	.empty {
 		text-align: center;
 		padding: 32px 16px;
+	}
+	dialog {
+		width: min(calc(100% - 32px), 460px);
+		max-width: none;
+		margin: auto;
+		padding: 0;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--bg);
+		color: var(--ink);
+		box-shadow: 0 20px 56px rgb(0 0 0 / 0.28);
+		transition:
+			opacity 0.16s ease-out,
+			scale 0.18s ease-out;
+	}
+	dialog::backdrop {
+		background: rgb(0 0 0 / 0.55);
+		transition: opacity 0.16s ease-out;
+	}
+	@starting-style {
+		dialog {
+			opacity: 0;
+			scale: 0.96;
+		}
+		dialog::backdrop {
+			opacity: 0;
+		}
+	}
+	.edit-form {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding: 20px;
+	}
+	.edit-form h2 {
+		margin: 0;
+		font-family: var(--serif);
+		font-size: 20px;
+		font-weight: 600;
+		line-height: 1.2;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.field span {
+		font-size: 12px;
+		font-weight: 700;
+		letter-spacing: 0.4px;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.field input,
+	.field textarea {
+		width: 100%;
+		padding: 10px 12px;
+		border: 1.5px solid var(--field);
+		border-radius: 4px;
+		background: var(--bg);
+		color: var(--ink);
+		font: inherit;
+		font-size: 16px;
+		transition: border-color 0.15s;
+	}
+	.field textarea {
+		resize: vertical;
+		min-height: 84px;
+		line-height: 1.4;
+	}
+	.field input:focus,
+	.field textarea:focus {
+		outline: none;
+		border-color: var(--ink);
+	}
+	.dialog-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+		margin-top: 2px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		dialog,
+		dialog::backdrop {
+			transition: none;
+		}
 	}
 </style>

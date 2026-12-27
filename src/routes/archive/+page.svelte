@@ -14,7 +14,10 @@
 	const links = $derived(
 		!data.q && needle
 			? data.links.filter(
-					(l) => l.title.toLowerCase().includes(needle) || l.url.toLowerCase().includes(needle)
+					(l) =>
+						l.title.toLowerCase().includes(needle) ||
+						l.url.toLowerCase().includes(needle) ||
+						(l.note?.toLowerCase().includes(needle) ?? false)
 				)
 			: data.links
 	);
@@ -70,7 +73,13 @@
 	{#if links.length}
 		<ul class="list">
 			{#each links as link (link.id)}
-				<LinkRow url={link.url} title={link.title} image={link.imageUrl} at={link.archivedAt!}>
+				<LinkRow
+					url={link.url}
+					title={link.title}
+					note={link.note}
+					image={link.imageUrl}
+					at={link.archivedAt!}
+				>
 					{#snippet actions()}
 						<form method="POST" use:enhance>
 							<input type="hidden" name="id" value={link.id} />

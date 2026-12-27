@@ -207,7 +207,7 @@ export function listSaved(
 				archived ? isNotNull(saved.archivedAt) : isNull(saved.archivedAt),
 				kind ? eq(saved.kind, kind) : undefined,
 				pattern
-					? sql`(${saved.title} like ${pattern} escape '\\' or ${saved.url} like ${pattern} escape '\\')`
+					? sql`(${saved.title} like ${pattern} escape '\\' or ${saved.url} like ${pattern} escape '\\' or coalesce(${saved.note}, '') like ${pattern} escape '\\')`
 					: undefined
 			)
 		)
@@ -237,4 +237,21 @@ export async function laterCount(db: DB) {
 /** Archives a link. `archivedAt` null puts it back in Later. */
 export async function setArchived(db: DB, id: number, archivedAt: string | null) {
 	await db.update(saved).set({ archivedAt }).where(eq(saved.id, id));
+}
+
+/** Updates a saved link's title and optional note. */
+export async function updateSaved(
+	db: DB,
+	id: number,
+	{ title, note }: { title: string; note?: string | null }
+) {
+	const cleanTitle = title.trim();
+	if (!cleanTitle) throw new Error('Title is required');
+	const cleanNote = note?.trim() || null;
+	const [row] = await db
+		.update(saved)
+		.set({ title: cleanTitle, note: cleanNote })
+		.where(eq(saved.id, id))
+		.returning();
+	return row ?? null;
 }

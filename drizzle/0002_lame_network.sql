@@ -1,0 +1,1 @@
+ALTER TABLE `stash_saved` ADD `note` text;
