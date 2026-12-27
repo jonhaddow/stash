@@ -349,9 +349,12 @@ export function listItems(
 		unreadOnly?: boolean;
 		order?: Order;
 		from?: string | null;
+		query?: string | null;
 	}
 ) {
 	const [by, past] = filter.order === 'oldest' ? [asc, gt] : [desc, lt];
+	const term = filter.query?.trim();
+	const pattern = term ? `%${term.replace(/[\\%_]/g, '\\$&')}%` : null;
 	return db
 		.select({
 			id: item.id,
@@ -372,8 +375,11 @@ export function listItems(
 			and(
 				filter.feedId !== undefined ? eq(item.feedId, filter.feedId) : undefined,
 				ofKind(filter.kind),
-				filter.unreadOnly ? isNull(item.readAt) : undefined,
-				filter.from ? past(item.publishedAt, filter.from) : undefined
+				filter.unreadOnly && !pattern ? isNull(item.readAt) : undefined,
+				filter.from ? past(item.publishedAt, filter.from) : undefined,
+				pattern
+					? sql`(${item.title} like ${pattern} escape '\\' or ${item.url} like ${pattern} escape '\\' or ${feed.title} like ${pattern} escape '\\')`
+					: undefined
 			)
 		)
 		.orderBy(by(item.publishedAt), by(item.id))

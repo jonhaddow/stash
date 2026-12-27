@@ -9,14 +9,15 @@ const GROUPS = ['Reddit', 'YouTube', 'Other'] as const;
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const kind = kindParam(url.searchParams);
-	// Unread ones by default; ?all=1 shows read ones too.
-	const unreadOnly = url.searchParams.get('all') !== '1';
+	const q = url.searchParams.get('q')?.trim() ?? '';
+	// Unread ones by default; ?all=1 (or an active search) shows read ones too.
+	const unreadOnly = !q && url.searchParams.get('all') !== '1';
 	const order = orderOf(cookies.get('order-feeds'));
 	const from = url.searchParams.get('from');
 	const feedId = parseId(url.searchParams.get('feed')) ?? undefined;
 	const [feeds, items] = await Promise.all([
 		listFeeds(locals.db),
-		listItems(locals.db, { feedId, kind, unreadOnly, order, from })
+		listItems(locals.db, { feedId, kind, unreadOnly, order, from, query: q })
 	]);
 	const feedGroups = GROUPS.map((name) => ({
 		name,
@@ -25,6 +26,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const activeFeed = feedId !== undefined ? (feeds.find((f) => f.id === feedId) ?? null) : null;
 	return {
 		kind,
+		q,
 		unreadOnly,
 		order,
 		paged: !!from,

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { slide } from 'svelte/transition';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import FeedPicker from '#lib/components/FeedPicker.svelte';
 	import ItemList from '#lib/components/ItemList.svelte';
@@ -14,6 +16,31 @@
 	}>();
 	// Optimistic delta over `data`, reset automatically whenever `data` reloads.
 	let unreadDelta = $derived((void data, 0));
+
+	let searchOpen = $state(false);
+	const showSearch = $derived(searchOpen || !!data.q);
+	let q = $derived(data.q);
+	const focusInput = (el: HTMLInputElement) => {
+		if (!data.q) el.focus();
+	};
+
+	function toggleSearch() {
+		if (showSearch) {
+			searchOpen = false;
+			q = '';
+			if (data.q) void goto(withParam('q', null), { replaceState: true });
+		} else {
+			searchOpen = true;
+		}
+	}
+
+	function clearSearch() {
+		q = '';
+		if (data.q) {
+			searchOpen = true;
+			void goto(withParam('q', null), { replaceState: true });
+		}
+	}
 
 	const totalUnread = $derived(
 		data.feedGroups.reduce((sum, g) => sum + g.feeds.reduce((s, f) => s + f.unread, 0), 0)
@@ -45,6 +72,27 @@
 		<div class="title-row">
 			<h1>Feeds</h1>
 			<div class="end">
+				<Button
+					variant={showSearch ? 'default' : 'ghost'}
+					size="sm"
+					type="button"
+					aria-label="Search Feeds"
+					aria-expanded={showSearch}
+					onclick={toggleSearch}
+				>
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<circle cx="11" cy="11" r="7" />
+						<path d="m20 20-3.5-3.5" />
+					</svg>
+				</Button>
 				<Button variant="ghost" size="sm" href="/settings/feeds">
 					Manage
 					{#if data.brokenFeeds}
@@ -61,27 +109,67 @@
 			<div class="dateline">
 				<div class="dateline-left">
 					<FeedPicker groups={data.feedGroups} active={data.activeFeed} {totalUnread} />
-					<span class="muted">{unreadInView}{capped ? '+' : ''} unread</span>
+					{#if data.q}
+						<span class="muted">
+							{data.items.length}{data.more ? '+' : ''}
+							{data.items.length === 1 && !data.more ? 'result' : 'results'}
+						</span>
+					{:else}
+						<span class="muted">{unreadInView}{capped ? '+' : ''} unread</span>
+					{/if}
 				</div>
-				{#if unreadInView > 0}
+				{#if unreadInView > 0 && !data.q}
 					<button type="button" class="mark-all" onclick={markAllRead}>Mark all read</button>
 				{/if}
 			</div>
 		{/if}
 	</header>
 
+	{#if showSearch}
+		<div class="search-tray" transition:slide={{ duration: 160 }}>
+			<form class="search" method="GET" action="/" data-sveltekit-replacestate>
+				{#if data.activeFeed}
+					<input type="hidden" name="feed" value={data.activeFeed.id} />
+				{/if}
+				{#if data.kind}
+					<input type="hidden" name="kind" value={data.kind} />
+				{/if}
+				<label class="sr" for="feeds-search">Search Feeds</label>
+				<div class="search-wrap">
+					<input
+						{@attach focusInput}
+						id="feeds-search"
+						name="q"
+						type="search"
+						autocomplete="off"
+						placeholder="Search Feeds…"
+						bind:value={q}
+					/>
+					{#if q || data.q}
+						<button type="button" class="clear" aria-label="Clear search" onclick={clearSearch}>
+							×
+						</button>
+					{/if}
+				</div>
+				<Button variant="secondary" size="sm">Search</Button>
+			</form>
+		</div>
+	{/if}
+
 	<div class="filters">
 		<KindFilter kind={data.kind ?? null} />
-		<a
-			class="unread-toggle"
-			class:on={data.unreadOnly}
-			href={withParam('all', data.unreadOnly ? '1' : null)}
-			aria-current={data.unreadOnly ? 'true' : undefined}
-			data-sveltekit-replacestate
-		>
-			<span class="dot" aria-hidden="true"></span>
-			Unread
-		</a>
+		{#if !data.q}
+			<a
+				class="unread-toggle"
+				class:on={data.unreadOnly}
+				href={withParam('all', data.unreadOnly ? '1' : null)}
+				aria-current={data.unreadOnly ? 'true' : undefined}
+				data-sveltekit-replacestate
+			>
+				<span class="dot" aria-hidden="true"></span>
+				Unread
+			</a>
+		{/if}
 	</div>
 
 	<ItemList
@@ -96,6 +184,8 @@
 		{#snippet empty()}
 			{#if data.paged}
 				<p class="empty muted">No more entries.</p>
+			{:else if data.q}
+				<p class="empty muted">No entries match “{data.q}”.</p>
 			{:else if data.hasFeeds}
 				<p class="empty muted">{data.unreadOnly ? 'All caught up.' : 'Nothing here.'}</p>
 			{:else}
@@ -157,6 +247,50 @@
 	}
 	.mark-all:active {
 		opacity: 0.6;
+	}
+	.search {
+		display: flex;
+		gap: 8px;
+	}
+	.search-wrap {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+	}
+	.search-wrap input {
+		width: 100%;
+		min-height: 40px;
+		padding: 8px 36px 8px 14px;
+		border: 1.5px solid var(--field);
+		border-radius: 4px;
+		background: var(--bg);
+		font-size: 16px;
+		transition: border-color 0.15s;
+	}
+	.search-wrap input:focus {
+		outline: none;
+		border-color: var(--ink);
+	}
+	.search-wrap input::-webkit-search-cancel-button {
+		display: none;
+	}
+	.clear {
+		position: absolute;
+		right: 4px;
+		width: 30px;
+		height: 30px;
+		border: 0;
+		border-radius: 4px;
+		background: none;
+		color: var(--muted);
+		font-size: 18px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.clear:hover {
+		color: var(--ink);
 	}
 	.filters {
 		display: flex;

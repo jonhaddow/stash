@@ -255,6 +255,94 @@ describe('reading', () => {
 		const after = await listItems(db, { order: 'oldest', from: all[0].publishedAt });
 		expect(after.map((i) => i.title)).toEqual(['b', 'c']);
 	});
+
+	it('searches by title, url and feed title, escaping LIKE wildcards, including read entries, and combining with filters', async () => {
+		const [tech] = await db
+			.insert(feedTable)
+			.values({
+				title: 'Tech Digest',
+				url: 'https://tech.example/rss',
+				createdAt: now.toISOString()
+			})
+			.returning();
+		const [videos] = await db
+			.insert(feedTable)
+			.values({
+				title: 'Video Channel',
+				url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UC1',
+				createdAt: now.toISOString()
+			})
+			.returning();
+
+		await db.insert(item).values([
+			{
+				feedId: tech.id,
+				guid: '1',
+				url: 'https://tech.example/svelte-5',
+				title: 'Svelte 5 Runes',
+				kind: 'article',
+				publishedAt: '2026-10-20T00:00:00Z',
+				readAt: null
+			},
+			{
+				feedId: tech.id,
+				guid: '2',
+				url: 'https://tech.example/sqlite-tips',
+				title: '100% Faster_Queries',
+				kind: 'article',
+				publishedAt: '2026-10-19T00:00:00Z',
+				readAt: '2026-10-19T12:00:00Z'
+			},
+			{
+				feedId: videos.id,
+				guid: '3',
+				url: 'https://www.youtube.com/watch?v=abc12345678',
+				title: 'Svelte Deep Dive',
+				kind: 'video',
+				publishedAt: '2026-10-18T00:00:00Z',
+				readAt: '2026-10-18T12:00:00Z'
+			}
+		]);
+
+		// Matches title (case-insensitive) and includes read entries even when unreadOnly is set.
+		expect(
+			(await listItems(db, { unreadOnly: true, query: 'svelte' })).map((i) => i.title)
+		).toEqual(['Svelte 5 Runes', 'Svelte Deep Dive']);
+
+		// Matches URL.
+		expect((await listItems(db, { query: 'sqlite-tips' })).map((i) => i.title)).toEqual([
+			'100% Faster_Queries'
+		]);
+
+		// Matches feed title.
+		expect((await listItems(db, { query: 'Tech Digest' })).map((i) => i.title)).toEqual([
+			'Svelte 5 Runes',
+			'100% Faster_Queries'
+		]);
+
+		// Escapes LIKE wildcards `%` and `_`.
+		expect((await listItems(db, { query: '100%' })).map((i) => i.title)).toEqual([
+			'100% Faster_Queries'
+		]);
+		expect((await listItems(db, { query: 'Faster_Queries' })).map((i) => i.title)).toEqual([
+			'100% Faster_Queries'
+		]);
+		expect(await listItems(db, { query: 'FasterXQueries' })).toEqual([]);
+		expect(await listItems(db, { query: '%' })).toHaveLength(1);
+
+		// Combines with feedId and kind.
+		expect((await listItems(db, { query: 'svelte', feedId: tech.id })).map((i) => i.title)).toEqual(
+			['Svelte 5 Runes']
+		);
+		expect((await listItems(db, { query: 'svelte', kind: 'video' })).map((i) => i.title)).toEqual([
+			'Svelte Deep Dive'
+		]);
+
+		// Whitespace-only query still respects unreadOnly.
+		expect((await listItems(db, { unreadOnly: true, query: '   ' })).map((i) => i.title)).toEqual([
+			'Svelte 5 Runes'
+		]);
+	});
 });
 
 describe('imported feeds', () => {
