@@ -45,7 +45,7 @@ export default defineConfig({
 					name: 'server',
 					setupFiles: ['./src/node-shims.ts'],
 					environment: 'node',
-					include: ['src/**/*.{test,spec}.{js,ts}'],
+					include: ['src/**/*.{test,spec}.{js,ts}', 'scripts/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
 				}
 			}
