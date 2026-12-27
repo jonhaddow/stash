@@ -22,7 +22,7 @@ async function safeEqual(a: string, b: string) {
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const secret = request.headers.get('x-cron-secret') ?? '';
 	if (!env.CRON_SECRET || !(await safeEqual(secret, env.CRON_SECRET))) error(404);
-	const results = await syncDue(locals.db);
+	const results = await syncDue(locals.db, { youtubeKey: env.YOUTUBE_API_KEY });
 	const pushed =
 		env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.APP_ORIGIN
 			? await pushUnread(locals.db, {

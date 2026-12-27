@@ -18,6 +18,7 @@
 		url: string;
 		title: string;
 		imageUrl: string | null;
+		duration: number | null;
 		publishedAt: string;
 		readAt: string | null;
 		feedTitle: string;
@@ -188,6 +189,7 @@
 				url={it.url}
 				title={it.title}
 				image={it.imageUrl}
+				duration={it.duration}
 				source={it.feedTitle}
 				at={it.publishedAt}
 				{unread}

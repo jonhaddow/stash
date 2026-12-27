@@ -30,7 +30,8 @@ export const actions: Actions = {
 			});
 		try {
 			const feed = await addFeed(locals.db, url, {
-				shorts: type === 'youtube' ? form.get('shorts') === 'on' : undefined
+				shorts: type === 'youtube' ? form.get('shorts') === 'on' : undefined,
+				youtubeKey: env.YOUTUBE_API_KEY
 			});
 			return { added: feed.title, type };
 		} catch (e) {
@@ -58,7 +59,7 @@ export const actions: Actions = {
 		if (!id) return fail(400, { error: 'Invalid id' });
 		const f = await getFeed(locals.db, id);
 		if (!f) return fail(404, { error: 'No such feed' });
-		const result = await syncFeed(locals.db, f);
+		const result = await syncFeed(locals.db, f, { youtubeKey: env.YOUTUBE_API_KEY });
 		return { fetched: { id: f.id, title: f.title, ...result } };
 	}
 };

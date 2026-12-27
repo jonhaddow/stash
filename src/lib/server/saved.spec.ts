@@ -118,6 +118,26 @@ describe('saveLink', () => {
 		expect(asked).toHaveLength(2);
 	});
 
+	it('skips the YouTube API when title and duration are already known', async () => {
+		const asked: string[] = [];
+		const api: Fetch = async (input) => {
+			asked.push(String(input));
+			return new Response('unexpected', { status: 500 });
+		};
+		const row = await saveLink(
+			db,
+			'https://www.youtube.com/watch?v=known1',
+			{ title: 'From feed', image: 'https://i.ytimg.com/vi/known1/hqdefault.jpg', duration: 312 },
+			{ fetcher: api, youtubeKey: 'k' }
+		);
+		expect(row).toMatchObject({
+			title: 'From feed',
+			imageUrl: 'https://i.ytimg.com/vi/known1/hqdefault.jpg',
+			duration: 312
+		});
+		expect(asked).toEqual([]);
+	});
+
 	it('falls back to the page when the API has no such video', async () => {
 		const fetcher: Fetch = async (input) =>
 			String(input).includes('googleapis') ? Response.json({ items: [] }) : page(input);

@@ -93,6 +93,8 @@ export const item = sqliteTable(
 		kind: text('kind', { enum: KINDS }).notNull(),
 		/** A thumbnail from the feed, shown beside the title. */
 		imageUrl: text('image_url'),
+		/** A YouTube video's length in seconds, from the Data API. */
+		duration: integer('duration'),
 		publishedAt: text('published_at').notNull(),
 		readAt: text('read_at')
 	},
