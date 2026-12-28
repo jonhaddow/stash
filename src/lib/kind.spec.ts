@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hackUrl, hostOf, kindOf, redditAppUrl, youtubeId } from './kind.ts';
+import { hackUrl, hostOf, kindOf, redditAppUrl, youtubeAppUrl, youtubeId } from './kind.ts';
 
 describe('kindOf', () => {
 	it('knows video sites, with or without www', () => {
@@ -95,5 +95,25 @@ describe('redditAppUrl', () => {
 		expect(redditAppUrl('https://example.com/r/rust')).toBeNull();
 		expect(redditAppUrl('reddit://www.reddit.com/r/rust')).toBeNull();
 		expect(redditAppUrl('not a url')).toBeNull();
+	});
+});
+
+describe('youtubeAppUrl', () => {
+	it('builds a YouTube app link for a video id', () => {
+		expect(youtubeAppUrl('dQw4w9WgXcQ')).toBe('youtube://www.youtube.com/watch?v=dQw4w9WgXcQ');
+	});
+	it('includes the timestamp once 10 seconds in', () => {
+		expect(youtubeAppUrl('dQw4w9WgXcQ', 0)).toBe('youtube://www.youtube.com/watch?v=dQw4w9WgXcQ');
+		expect(youtubeAppUrl('dQw4w9WgXcQ', 9.9)).toBe('youtube://www.youtube.com/watch?v=dQw4w9WgXcQ');
+		expect(youtubeAppUrl('dQw4w9WgXcQ', 10)).toBe(
+			'youtube://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10'
+		);
+		expect(youtubeAppUrl('dQw4w9WgXcQ', 65.7)).toBe(
+			'youtube://www.youtube.com/watch?v=dQw4w9WgXcQ&t=65'
+		);
+		expect(youtubeAppUrl('dQw4w9WgXcQ', -5)).toBe('youtube://www.youtube.com/watch?v=dQw4w9WgXcQ');
+		expect(youtubeAppUrl('dQw4w9WgXcQ', Number.NaN)).toBe(
+			'youtube://www.youtube.com/watch?v=dQw4w9WgXcQ'
+		);
 	});
 });

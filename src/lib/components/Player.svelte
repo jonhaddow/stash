@@ -2,6 +2,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
+	import { isIos, youtubeAppUrl } from '#lib/kind.ts';
 	import { positionOf, savePosition } from '#lib/positions.svelte.ts';
 
 	// A YouTube video playing over the list; closing it stops the video. It starts where it
@@ -81,6 +82,17 @@
 		() =>
 			`${YOUTUBE}/embed/${id}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(page.url.origin)}${start ? `&start=${start}` : ''}`
 	);
+
+	// In an iOS standalone PWA, target="_blank" opens SFSafariViewController rather than
+	// handing off to the YouTube app. Use the custom scheme instead, resuming where we got to.
+	function openInYouTube(e: MouseEvent) {
+		if (!isIos()) return;
+		e.preventDefault();
+		const app = youtubeAppUrl(id, time);
+		save();
+		dialog?.close();
+		location.href = app;
+	}
 </script>
 
 <!-- A tap on the backdrop (the dialog itself, not its contents) closes it. -->
@@ -120,7 +132,14 @@
 					{action.label}
 				</Button>
 			{/if}
-			<Button variant="secondary" size="sm" href={url} target="_blank" rel="noopener noreferrer">
+			<Button
+				variant="secondary"
+				size="sm"
+				href={url}
+				target="_blank"
+				rel="noopener noreferrer"
+				onclick={openInYouTube}
+			>
 				YouTube
 			</Button>
 			<form method="dialog"><Button variant="secondary" size="sm">Close</Button></form>

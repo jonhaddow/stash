@@ -112,3 +112,14 @@ export function redditAppUrl(url: string): string | null {
 		return null;
 	}
 }
+
+/** The YouTube app's link for a video, so it opens there on the phone (resuming if started). */
+export function youtubeAppUrl(id: string, at?: number): string {
+	const seconds = at && Number.isFinite(at) ? Math.floor(at) : 0;
+	return `youtube://www.youtube.com/watch?v=${id}${seconds >= 10 ? `&t=${seconds}` : ''}`;
+}
+
+/** iPads say they're Macs, but Macs have no touch screen. */
+export const isIos = () =>
+	/iPhone|iPad/.test(navigator.userAgent) ||
+	(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

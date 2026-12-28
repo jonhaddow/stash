@@ -11,7 +11,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { hackUrl, hostOf, redditAppUrl, youtubeId } from '#lib/kind.ts';
+	import { hackUrl, hostOf, isIos, redditAppUrl, youtubeId } from '#lib/kind.ts';
 	import { positionOf } from '#lib/positions.svelte.ts';
 	import { ago, clock } from '#lib/time.ts';
 	import IconButton from './IconButton.svelte';
@@ -138,11 +138,6 @@
 		dx = 0;
 	}
 
-	// iPads say they're Macs, but Macs have no touch screen.
-	const ios = () =>
-		/iPhone|iPad/.test(navigator.userAgent) ||
-		(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-
 	function onclick(e: MouseEvent) {
 		if (swiped) {
 			e.preventDefault();
@@ -152,7 +147,7 @@
 		if (video) {
 			e.preventDefault();
 			playing = true;
-		} else if (app && ios()) {
+		} else if (app && isIos()) {
 			e.preventDefault();
 			location.href = app;
 		}
